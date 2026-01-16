@@ -1,0 +1,348 @@
+================================================================================
+SHOP MANAGEMENT FEATURE - INSTALLATION GUIDE
+ECommerceCore2 Seller Panel
+================================================================================
+
+QUICK INSTALLATION
+================================================================================
+
+STEP 1: RUN DATABASE SETUP
+---------------------------
+1. Open phpMyAdmin (http://localhost/phpmyadmin)
+2. Select your database: ecommerceweb
+3. Click on "SQL" tab
+4. Open file: seller/shop_management_setup.sql
+5. Copy all SQL code
+6. Paste into SQL tab
+7. Click "Go" to execute
+
+This will:
+✓ Create tbl_shop table
+✓ Add foreign key to link shops with sellers
+✓ Create demo shop for seller ID 1
+
+STEP 2: VERIFY INSTALLATION
+----------------------------
+1. Login to Seller Panel
+2. You should see "Shop Management" in the left sidebar
+3. Click on it to access shop management
+4. If seller_id = 1, you'll see pre-filled demo shop data
+
+STEP 3: CREATE YOUR SHOP
+-------------------------
+1. Click "Shop Management"
+2. Fill in required fields:
+   - Shop Name *
+   - Shop Slug *
+3. Fill in optional fields as desired
+4. Upload logo and banner (optional)
+5. Click "Save Shop Information"
+
+================================================================================
+WHAT'S NEW
+================================================================================
+
+NEW PAGES:
+✓ shop.php - Create/Edit shop information
+✓ shop-view.php - View shop details (read-only)
+
+UPDATED PAGES:
+✓ header.php - Added Shop Management to sidebar navigation
+✓ index.php - Added shop info widget on dashboard
+
+NEW DATABASE TABLE:
+✓ tbl_shop - Stores all shop information
+
+================================================================================
+FEATURES INCLUDED
+================================================================================
+
+BASIC INFORMATION:
+✓ Shop Name (required)
+✓ Shop Slug (required, unique)
+✓ Shop Description
+✓ Shop Status (Open/Closed)
+
+BRANDING:
+✓ Shop Logo upload (recommended 200x200px)
+✓ Shop Banner upload (recommended 1200x300px)
+
+CONTACT INFORMATION:
+✓ Full address (street, city, state, zip, country)
+✓ Phone number
+✓ Email address
+✓ Website URL
+
+SOCIAL MEDIA:
+✓ Facebook page link
+✓ Twitter profile link
+✓ Instagram profile link
+✓ YouTube channel link
+
+BUSINESS HOURS:
+✓ Configure hours for each day of the week
+✓ Open/Closed toggle for each day
+✓ Opening and closing times
+
+POLICIES:
+✓ Return Policy (rich text editor)
+✓ Shipping Policy (rich text editor)
+
+SEO SETTINGS:
+✓ Meta Title
+✓ Meta Description
+✓ Meta Keywords
+
+DASHBOARD INTEGRATION:
+✓ Shop info box on dashboard
+✓ Quick edit/view links
+✓ Shop status indicator
+✓ Warning if no shop created
+
+================================================================================
+FILE STRUCTURE
+================================================================================
+
+NEW FILES:
+seller/
+├── shop.php                           # Shop management (create/edit)
+├── shop-view.php                      # View shop details
+├── shop_management_setup.sql          # Database setup script
+├── SHOP_MANAGEMENT_GUIDE.md          # User guide
+└── SHOP_MANAGEMENT_INSTALLATION.txt  # This file
+
+MODIFIED FILES:
+├── header.php                         # Added shop menu item
+└── index.php                          # Added shop info widget
+
+================================================================================
+DATABASE SCHEMA
+================================================================================
+
+TABLE: tbl_shop
+---------------
+shop_id              INT(11)      PRIMARY KEY, AUTO_INCREMENT
+seller_id            INT(11)      NOT NULL, FOREIGN KEY to tbl_seller
+shop_name            VARCHAR(255) NOT NULL
+shop_slug            VARCHAR(255) NOT NULL, UNIQUE
+shop_description     TEXT
+shop_logo            VARCHAR(255)
+shop_banner          VARCHAR(255)
+shop_address         TEXT
+shop_city            VARCHAR(100)
+shop_state           VARCHAR(100)
+shop_zip             VARCHAR(20)
+shop_country         VARCHAR(100)
+shop_phone           VARCHAR(50)
+shop_email           VARCHAR(255)
+shop_website         VARCHAR(255)
+shop_facebook        VARCHAR(255)
+shop_twitter         VARCHAR(255)
+shop_instagram       VARCHAR(255)
+shop_youtube         VARCHAR(255)
+shop_status          INT(1)       DEFAULT 1 (1=Open, 0=Closed)
+business_hours       TEXT         JSON format
+return_policy        TEXT
+shipping_policy      TEXT
+meta_title           VARCHAR(255)
+meta_description     TEXT
+meta_keywords        VARCHAR(255)
+created_at           TIMESTAMP    DEFAULT CURRENT_TIMESTAMP
+updated_at           TIMESTAMP    DEFAULT CURRENT_TIMESTAMP ON UPDATE
+
+RELATIONSHIPS:
+- One seller can have one shop
+- seller_id links to tbl_seller(seller_id)
+- CASCADE on delete (deleting seller deletes shop)
+
+================================================================================
+BUSINESS HOURS JSON FORMAT
+================================================================================
+
+The business_hours field stores data in JSON format:
+
+{
+  "monday": {
+    "open": "09:00",
+    "close": "18:00",
+    "is_open": true
+  },
+  "tuesday": {
+    "open": "09:00",
+    "close": "18:00",
+    "is_open": true
+  },
+  ...
+  "sunday": {
+    "open": "00:00",
+    "close": "00:00",
+    "is_open": false
+  }
+}
+
+================================================================================
+USAGE INSTRUCTIONS
+================================================================================
+
+CREATE NEW SHOP:
+1. Navigate to Shop Management
+2. Fill in Shop Name and Shop Slug (required)
+3. Add other information as needed
+4. Upload logo and banner images
+5. Set business hours
+6. Write your policies
+7. Configure SEO settings
+8. Click "Save Shop Information"
+
+UPDATE EXISTING SHOP:
+1. Navigate to Shop Management
+2. Modify any fields
+3. Upload new images if needed
+4. Click "Save Shop Information"
+
+VIEW SHOP DETAILS:
+1. Click "View" button on dashboard shop widget
+2. Or go to shop-view.php
+3. See all your shop information in read-only format
+
+CHANGE SHOP STATUS:
+1. Go to Shop Management
+2. Find "Shop Status" dropdown
+3. Select "Open" or "Closed"
+4. Save changes
+
+================================================================================
+TROUBLESHOOTING
+================================================================================
+
+PROBLEM: Shop Management menu not showing
+SOLUTION: Clear browser cache, ensure header.php is updated
+
+PROBLEM: Database error when accessing shop.php
+SOLUTION: Verify shop_management_setup.sql was executed successfully
+
+PROBLEM: Can't save shop information
+SOLUTION: 
+- Check Shop Name and Shop Slug are filled
+- Ensure Shop Slug is unique
+- Check database connection
+
+PROBLEM: Images not uploading
+SOLUTION:
+- Check file format (JPG, PNG, GIF only)
+- Verify assets/uploads/ folder has write permissions
+- Check file size
+
+PROBLEM: Shop slug already exists error
+SOLUTION: Choose a different shop slug (must be unique)
+
+================================================================================
+IMAGE UPLOAD DETAILS
+================================================================================
+
+SHOP LOGO:
+- Location: assets/uploads/
+- Filename format: shop-logo-{seller_id}.{extension}
+- Recommended size: 200x200 pixels
+- Supported formats: JPG, PNG, GIF, JPEG
+
+SHOP BANNER:
+- Location: assets/uploads/
+- Filename format: shop-banner-{seller_id}.{extension}
+- Recommended size: 1200x300 pixels
+- Supported formats: JPG, PNG, GIF, JPEG
+
+AUTO-DELETION:
+- When uploading new logo, old logo is automatically deleted
+- When uploading new banner, old banner is automatically deleted
+
+================================================================================
+SECURITY FEATURES
+================================================================================
+
+✓ Only logged-in sellers can access shop management
+✓ Sellers can only edit their own shop
+✓ Shop slug uniqueness validation
+✓ SQL injection prevention (prepared statements)
+✓ File upload validation (format and type)
+✓ XSS protection on output
+✓ Foreign key constraints
+
+================================================================================
+INTEGRATION WITH EXISTING FEATURES
+================================================================================
+
+DASHBOARD:
+- Shows shop information widget
+- Displays shop status
+- Quick access links to edit/view
+
+PRODUCTS:
+- Products can be linked to shop
+- Shop policies apply to products
+- Shop status may affect product visibility
+
+FUTURE ENHANCEMENTS:
+- Customer-facing shop page
+- Shop statistics
+- Product filtering by shop
+- Shop reviews/ratings
+
+================================================================================
+DEMO SHOP DATA
+================================================================================
+
+The installation script creates a demo shop:
+
+Shop Name: Demo Shop
+Shop Slug: demo-shop
+Seller ID: 1
+Status: Open (1)
+City: Manila
+State: Metro Manila
+Country: Philippines
+Phone: 09123456789
+Email: demoshop@example.com
+
+Business Hours:
+- Monday-Friday: 9:00 AM - 6:00 PM
+- Saturday: 10:00 AM - 4:00 PM
+- Sunday: Closed
+
+================================================================================
+NEXT STEPS
+================================================================================
+
+After installation:
+1. ✓ Run database setup script
+2. ✓ Login to seller panel
+3. ✓ Access Shop Management
+4. ✓ Create or edit your shop
+5. ✓ Upload logo and banner
+6. ✓ Set business hours
+7. ✓ Write policies
+8. ✓ Configure SEO settings
+9. ✓ View your shop
+
+================================================================================
+SUPPORT
+================================================================================
+
+For help:
+1. Read SHOP_MANAGEMENT_GUIDE.md for detailed usage instructions
+2. Check this installation guide
+3. Verify database setup completed successfully
+4. Check file permissions
+5. Contact system administrator
+
+================================================================================
+VERSION INFORMATION
+================================================================================
+
+Version: 1.0
+Release Date: 2024
+Feature: Shop Management
+System: ECommerceCore2 Seller Panel
+Status: Production Ready
+
+================================================================================

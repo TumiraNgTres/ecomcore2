@@ -1,0 +1,203 @@
+================================================================================
+SELLER PANEL - INSTALLATION GUIDE
+ECommerceCore2 System
+================================================================================
+
+QUICK START GUIDE
+================================================================================
+
+STEP 1: DATABASE SETUP
+-----------------------
+1. Open phpMyAdmin (http://localhost/phpmyadmin)
+2. Select database: ecommerceweb
+3. Click on "SQL" tab
+4. Open file: seller/database_setup.sql
+5. Copy all SQL code and paste into SQL tab
+6. Click "Go" to execute
+
+This will:
+- Create tbl_seller table
+- Add seller_id column to tbl_product table
+- Create demo seller account
+
+STEP 2: LOGIN TO SELLER PANEL
+------------------------------
+1. Open browser and go to: http://localhost/ecomcore2/seller/
+2. Login with demo credentials:
+   Email: seller@example.com
+   Password: seller123
+
+STEP 3: START USING
+-------------------
+You can now:
+- View dashboard
+- Add/Edit/Delete products
+- Manage orders
+- Send messages to customers
+- Update order and shipping status
+
+================================================================================
+DEMO SELLER ACCOUNT
+================================================================================
+Email: seller@example.com
+Password: seller123
+
+IMPORTANT: Change these credentials after first login!
+Go to: Profile Edit > Update Password
+
+================================================================================
+FEATURES INCLUDED
+================================================================================
+
+DASHBOARD:
+✓ Total Products counter
+✓ Pending Orders counter  
+✓ Completed Orders counter
+✓ Completed Shipping counter
+✓ Pending Shippings counter
+
+PRODUCT MANAGEMENT:
+✓ Add new products with photos, categories, sizes, colors
+✓ View all products in data table
+✓ Edit product details
+✓ Delete products
+
+ORDER MANAGEMENT:
+✓ View orders for seller's products
+✓ Send email messages to customers
+✓ Update order status (Pending/Completed/Cancelled)
+✓ Update shipping status (Pending/Completed)
+✓ Delete orders
+
+PROFILE MANAGEMENT:
+✓ Update name, email, phone
+✓ Change profile photo
+✓ Change password
+
+================================================================================
+TROUBLESHOOTING
+================================================================================
+
+PROBLEM: Can't access seller panel (redirects to login)
+SOLUTION: Make sure you ran database_setup.sql first
+
+PROBLEM: Login not working
+SOLUTION: 
+- Verify tbl_seller table exists
+- Check seller account exists with status = 1
+- Clear browser cache and cookies
+
+PROBLEM: Products not showing
+SOLUTION:
+- Make sure products have seller_id assigned
+- Check if you're logged in as correct seller
+- Verify database connection in inc/config.php
+
+PROBLEM: Can't upload images
+SOLUTION:
+- Check folder permissions: assets/uploads/
+- Should be writable (777 or 755)
+
+PROBLEM: Orders not displaying
+SOLUTION:
+- Verify your products have been ordered by customers
+- Check tbl_payment and tbl_order tables have data
+
+================================================================================
+CREATE NEW SELLER ACCOUNTS
+================================================================================
+
+METHOD 1: Using SQL
+-------------------
+Run this SQL in phpMyAdmin:
+
+INSERT INTO tbl_seller (seller_name, seller_email, seller_password, seller_phone, seller_status) 
+VALUES ('New Seller', 'newseller@email.com', '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', '0123456789', 1);
+
+Note: Password above is "seller123" - you should generate new hash
+
+METHOD 2: Generate Password Hash
+---------------------------------
+Create temp.php file with:
+
+<?php
+echo password_hash('your_desired_password', PASSWORD_DEFAULT);
+?>
+
+Run it and use the output hash in SQL INSERT statement
+
+================================================================================
+FILE STRUCTURE
+================================================================================
+
+seller/
+├── inc/                           # Configuration files
+│   ├── config.php                # Database settings
+│   ├── functions.php             # Helper functions
+│   └── CSRF_Protect.php          # Security
+├── login.php                     # Login page
+├── logout.php                    # Logout
+├── index.php                     # Dashboard
+├── header.php                    # Header template
+├── footer.php                    # Footer template
+├── product.php                   # View products
+├── product-add.php               # Add product
+├── product-edit.php              # Edit product
+├── product-delete.php            # Delete product
+├── product-other-photo-delete.php # Delete photos
+├── order.php                     # View orders
+├── order-change-status.php       # Update order status
+├── shipping-change-status.php    # Update shipping
+├── order-delete.php              # Delete order
+├── profile-edit.php              # Edit profile
+├── database_setup.sql            # Database script
+├── README.md                     # Documentation
+└── INSTALLATION_GUIDE.txt        # This file
+
+================================================================================
+CONFIGURATION
+================================================================================
+
+To change database settings:
+Edit: seller/inc/config.php
+
+$dbhost = 'localhost';        // Database host
+$dbname = 'ecommerceweb';     // Database name
+$dbuser = 'root';             // Database username
+$dbpass = '';                 // Database password
+
+To change base URL:
+Edit: seller/inc/config.php
+
+define("BASE_URL", "http://localhost/ecomcore2/");
+
+================================================================================
+SECURITY NOTES
+================================================================================
+
+✓ All pages require seller login
+✓ Sellers can only access/modify their own products
+✓ Passwords are hashed with PHP password_hash()
+✓ File upload validation included
+✓ CSRF protection available
+
+================================================================================
+SUPPORT
+================================================================================
+
+If you encounter any issues:
+1. Check this guide first
+2. Verify database setup is complete
+3. Check file permissions
+4. Review README.md for detailed documentation
+
+================================================================================
+VERSION INFORMATION
+================================================================================
+
+Version: 1.0
+Release Date: 2024
+System: ECommerceCore2
+Component: Seller Panel
+
+================================================================================

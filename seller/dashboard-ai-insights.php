@@ -1,0 +1,297 @@
+<?php require_once('header.php'); ?>
+<?php require_once('inc/analytics-functions.php'); ?>
+
+<?php
+$seller_id = $_SESSION['seller']['seller_id'];
+$action = isset($_GET['action']) ? $_GET['action'] : 'view';
+
+// If AJAX request for recent insights
+if ($action == 'get_recent' && isset($_GET['limit'])) {
+    $limit = intval($_GET['limit']);
+    $statement = $pdo->prepare("
+        SELECT * FROM tbl_ai_insights 
+        WHERE seller_id = ? AND status = 'active'
+        ORDER BY priority DESC, created_at DESC
+        LIMIT ?
+    ");
+    $statement->bindValue(1, $seller_id);
+    $statement->bindValue(2, $limit, PDO::PARAM_INT);
+    $statement->execute();
+    $insights = $statement->fetchAll(PDO::FETCH_ASSOC);
+    
+    if (count($insights) > 0) {
+        echo '<ul class="list-group">';
+        foreach ($insights as $insight) {
+            $priority_class = '';
+            switch ($insight['priority']) {
+                case 'critical': $priority_class = 'danger'; break;
+                case 'high': $priority_class = 'warning'; break;
+                case 'medium': $priority_class = 'info'; break;
+                default: $priority_class = 'default';
+            }
+            
+            echo '<li class="list-group-item">';
+            echo '<span class="label label-' . $priority_class . '">' . ucfirst($insight['priority']) . '</span> ';
+            echo '<strong>' . htmlspecialchars($insight['title']) . '</strong><br>';
+            echo '<small>' . htmlspecialchars($insight['description']) . '</small>';
+            echo '</li>';
+        }
+        echo '</ul>';
+    } else {
+        echo '<p class="text-center text-muted">No insights available at this time.</p>';
+    }
+    exit;
+}
+
+// Generate AI insights
+if (isset($_POST['generate_insights'])) {
+    generateAIInsights($pdo, $seller_id);
+    $success_message = 'AI insights generated successfully!';
+}
+
+// Dismiss insight
+if (isset($_GET['dismiss']) && isset($_GET['id'])) {
+    $statement = $pdo->prepare("UPDATE tbl_ai_insights SET status = 'dismissed' WHERE insight_id = ? AND seller_id = ?");
+    $statement->execute(array($_GET['id'], $seller_id));
+    header('location: dashboard-ai-insights.php');
+    exit;
+}
+
+// Get all insights
+$filter = isset($_GET['filter']) ? $_GET['filter'] : 'all';
+$where_clause = "WHERE seller_id = ?";
+$params = array($seller_id);
+
+if ($filter == 'active') {
+    $where_clause .= " AND status = 'active'";
+} elseif ($filter == 'dismissed') {
+    $where_clause .= " AND status = 'dismissed'";
+} elseif ($filter == 'resolved') {
+    $where_clause .= " AND status = 'resolved'";
+}
+
+$statement = $pdo->prepare("
+    SELECT * FROM tbl_ai_insights 
+    " . $where_clause . "
+    ORDER BY priority DESC, created_at DESC
+");
+$statement->execute($params);
+$insights = $statement->fetchAll(PDO::FETCH_ASSOC);
+?>
+
+<section class="content-header">
+    <h1>AI Insights & Recommendations</h1>
+</section>
+
+<section class="content">
+    <?php if(isset($success_message)): ?>
+        <div class="alert alert-success"><?php echo $success_message; ?></div>
+    <?php endif; ?>
+
+    <div class="row">
+        <div class="col-md-12">
+            <div class="box box-primary">
+                <div class="box-header with-border">
+                    <h3 class="box-title">AI-Powered Insights</h3>
+                    <div class="box-tools pull-right">
+                        <form method="POST" style="display: inline;">
+                            <button type="submit" name="generate_insights" class="btn btn-sm btn-success">
+                                <i class="fa fa-refresh"></i> Generate New Insights
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                <div class="box-body">
+                    <div class="btn-group" style="margin-bottom: 15px;">
+                        <a href="?filter=all" class="btn btn-default <?php echo $filter == 'all' ? 'active' : ''; ?>">All</a>
+                        <a href="?filter=active" class="btn btn-default <?php echo $filter == 'active' ? 'active' : ''; ?>">Active</a>
+                        <a href="?filter=dismissed" class="btn btn-default <?php echo $filter == 'dismissed' ? 'active' : ''; ?>">Dismissed</a>
+                        <a href="?filter=resolved" class="btn btn-default <?php echo $filter == 'resolved' ? 'active' : ''; ?>">Resolved</a>
+                    </div>
+
+                    <?php if (count($insights) > 0): ?>
+                        <table class="table table-bordered table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Priority</th>
+                                    <th>Type</th>
+                                    <th>Title</th>
+                                    <th>Description</th>
+                                    <th>Date</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php foreach ($insights as $insight): ?>
+                                    <?php
+                                    $priority_class = '';
+                                    switch ($insight['priority']) {
+                                        case 'critical': $priority_class = 'danger'; break;
+                                        case 'high': $priority_class = 'warning'; break;
+                                        case 'medium': $priority_class = 'info'; break;
+                                        default: $priority_class = 'default';
+                                    }
+                                    ?>
+                                    <tr>
+                                        <td>
+                                            <span class="label label-<?php echo $priority_class; ?>">
+                                                <?php echo ucfirst($insight['priority']); ?>
+                                            </span>
+                                        </td>
+                                        <td><?php echo ucfirst($insight['insight_type']); ?></td>
+                                        <td><strong><?php echo htmlspecialchars($insight['title']); ?></strong></td>
+                                        <td><?php echo htmlspecialchars($insight['description']); ?></td>
+                                        <td><?php echo date('M d, Y', strtotime($insight['created_at'])); ?></td>
+                                        <td>
+                                            <span class="label label-<?php echo $insight['status'] == 'active' ? 'success' : 'default'; ?>">
+                                                <?php echo ucfirst($insight['status']); ?>
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <?php if ($insight['status'] == 'active'): ?>
+                                                <a href="?dismiss=1&id=<?php echo $insight['insight_id']; ?>" class="btn btn-xs btn-default">Dismiss</a>
+                                            <?php endif; ?>
+                                        </td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    <?php else: ?>
+                        <p class="text-center text-muted">No insights found. Click "Generate New Insights" to create AI-powered recommendations.</p>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<?php
+/**
+ * Generate AI insights based on current metrics
+ */
+function generateAIInsights($pdo, $seller_id) {
+    // Get current metrics
+    $date_range = getDateRange('last_30_days');
+    $cac = calculateCAC($pdo, $seller_id, $date_range['start'], $date_range['end']);
+    $clv = calculateCLV($pdo, $seller_id, $date_range['start'], $date_range['end']);
+    $churn_rate = calculateChurnRate($pdo, $seller_id, $date_range['start'], $date_range['end']);
+    $conversion_rate = calculateConversionRate($pdo, $seller_id, $date_range['start'], $date_range['end']);
+    $abandoned_cart_rate = calculateAbandonedCartRate($pdo, $seller_id, $date_range['start'], $date_range['end']);
+    $refund_return_rate = calculateRefundReturnRate($pdo, $seller_id, $date_range['start'], $date_range['end']);
+    
+    $insights = array();
+    
+    // CAC vs CLV analysis
+    if ($cac > 0 && $clv > 0) {
+        $clv_cac_ratio = $clv / $cac;
+        if ($clv_cac_ratio < 3) {
+            $insights[] = array(
+                'type' => 'recommendation',
+                'title' => 'Low CLV to CAC Ratio',
+                'description' => 'Your Customer Lifetime Value (₱' . number_format($clv, 2) . ') is only ' . number_format($clv_cac_ratio, 2) . 'x your Customer Acquisition Cost (₱' . number_format($cac, 2) . '). Aim for at least 3:1 ratio. Consider improving customer retention or reducing marketing costs.',
+                'priority' => $clv_cac_ratio < 2 ? 'critical' : 'high'
+            );
+        }
+    }
+    
+    // High churn rate
+    if ($churn_rate > 10) {
+        $insights[] = array(
+            'type' => 'alert',
+            'title' => 'High Customer Churn Rate',
+            'description' => 'Your churn rate is ' . number_format($churn_rate, 2) . '%, which is above the industry average. Focus on improving customer satisfaction and retention strategies.',
+            'priority' => $churn_rate > 20 ? 'critical' : 'high'
+        );
+    }
+    
+    // Low conversion rate
+    if ($conversion_rate < 2) {
+        $insights[] = array(
+            'type' => 'recommendation',
+            'title' => 'Low Conversion Rate',
+            'description' => 'Your conversion rate is ' . number_format($conversion_rate, 2) . '%. Consider optimizing your product pages, improving checkout process, or running promotions to increase conversions.',
+            'priority' => 'high'
+        );
+    }
+    
+    // High abandoned cart rate
+    if ($abandoned_cart_rate > 70) {
+        $insights[] = array(
+            'type' => 'recommendation',
+            'title' => 'High Abandoned Cart Rate',
+            'description' => 'Your abandoned cart rate is ' . number_format($abandoned_cart_rate, 2) . '%. Implement cart recovery emails, simplify checkout process, or offer incentives to complete purchases.',
+            'priority' => 'high'
+        );
+    }
+    
+    // High refund/return rate
+    if ($refund_return_rate > 5) {
+        $insights[] = array(
+            'type' => 'alert',
+            'title' => 'High Refund/Return Rate',
+            'description' => 'Your refund/return rate is ' . number_format($refund_return_rate, 2) . '%. Review product quality, descriptions, and customer service to reduce returns.',
+            'priority' => 'high'
+        );
+    }
+    
+    // Sales trend analysis
+    $statement = $pdo->prepare("
+        SELECT 
+            DATE_FORMAT(p.payment_date, '%Y-%m') as month,
+            SUM(p.paid_amount) as revenue
+        FROM tbl_payment p
+        INNER JOIN tbl_order o ON p.payment_id = o.payment_id
+        INNER JOIN tbl_product pr ON o.product_id = pr.p_id
+        WHERE pr.seller_id = ? AND p.payment_status = 'Completed'
+        AND p.payment_date >= DATE_SUB(CURDATE(), INTERVAL 3 MONTH)
+        GROUP BY DATE_FORMAT(p.payment_date, '%Y-%m')
+        ORDER BY month DESC
+        LIMIT 2
+    ");
+    $statement->execute(array($seller_id));
+    $sales_trend = $statement->fetchAll(PDO::FETCH_ASSOC);
+    
+    if (count($sales_trend) == 2) {
+        $current_revenue = $sales_trend[0]['revenue'];
+        $previous_revenue = $sales_trend[1]['revenue'];
+        if ($previous_revenue > 0) {
+            $trend = (($current_revenue - $previous_revenue) / $previous_revenue) * 100;
+            if ($trend < -10) {
+                $insights[] = array(
+                    'type' => 'alert',
+                    'title' => 'Declining Sales Trend',
+                    'description' => 'Sales have decreased by ' . number_format(abs($trend), 2) . '% compared to last month. Review marketing strategies and product performance.',
+                    'priority' => 'high'
+                );
+            } elseif ($trend > 20) {
+                $insights[] = array(
+                    'type' => 'prediction',
+                    'title' => 'Strong Sales Growth',
+                    'description' => 'Sales have increased by ' . number_format($trend, 2) . '% compared to last month. Consider scaling inventory and marketing efforts.',
+                    'priority' => 'medium'
+                );
+            }
+        }
+    }
+    
+    // Save insights
+    foreach ($insights as $insight) {
+        $statement = $pdo->prepare("
+            INSERT INTO tbl_ai_insights 
+            (seller_id, insight_type, title, description, priority, status)
+            VALUES (?, ?, ?, ?, ?, 'active')
+        ");
+        $statement->execute(array(
+            $seller_id,
+            $insight['type'],
+            $insight['title'],
+            $insight['description'],
+            $insight['priority']
+        ));
+    }
+}
+?>
+
+<?php require_once('footer.php'); ?>
+

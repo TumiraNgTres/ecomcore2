@@ -1,0 +1,148 @@
+<?php
+ob_start();
+session_start();
+include("inc/config.php");
+
+$error_message = '';
+
+if(isset($_POST['form1'])) {
+    
+    $valid = 1;
+    
+    if(empty($_POST['seller_email'])) {
+        $valid = 0;
+        $error_message .= 'Email cannot be empty.';
+    }
+    
+    if(empty($_POST['seller_password'])) {
+        $valid = 0;
+        $error_message .= 'Password cannot be empty.';
+    }
+    
+    if($valid == 1) {
+        
+        $seller_email = strip_tags($_POST['seller_email']);
+        $seller_password = strip_tags($_POST['seller_password']);
+        
+        $statement = $pdo->prepare("SELECT * FROM tbl_seller WHERE seller_email=?");
+        $statement->execute(array($seller_email));
+        $total = $statement->rowCount();
+        $result = $statement->fetchAll(PDO::FETCH_ASSOC);
+        
+        if($total == 0) {
+            $error_message .= 'Email does not match.';
+        } else {
+            foreach($result as $row) {
+                $seller_status = $row['seller_status'];
+                $row_password = $row['seller_password'];
+            }
+            
+            if($seller_status == 0) {
+                $error_message .= 'Your account is not active. Please contact administrator.';
+            } else {
+                if(password_verify($seller_password, $row_password)) {
+                    $_SESSION['seller'] = $row;
+                    header("location: index.php");
+                    exit;
+                } else {
+                    $error_message .= 'Password does not match.';
+                }
+            }
+        }
+    }
+}
+?>
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <title>ECommerceCore2 Seller - Login</title>
+    <meta content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" name="viewport">
+    
+    <link rel="stylesheet" href="../admin/css/bootstrap.min.css">
+    <link rel="stylesheet" href="../admin/css/font-awesome.min.css">
+    <link rel="stylesheet" href="../admin/css/ionicons.min.css">
+    <link rel="stylesheet" href="../admin/css/AdminLTE.min.css">
+    <link rel="stylesheet" href="../admin/css/blue.css">
+    <link rel="stylesheet" href="../admin/css/all.css">
+
+    <style>
+        .login-box {
+            margin: 7% auto;
+        }
+        .login-logo a {
+            color: #444;
+            font-size: 30px;
+            font-weight: bold;
+        }
+        .error-message {
+            color: red;
+            white-space: pre-line;
+        }
+    </style>
+</head>
+
+<body class="hold-transition login-page" style="background: #ecf0f5;">
+    <div class="login-box">
+        <div class="login-logo">
+            <span><b>ECommerceCore2 Seller</b> - Login</span>
+        </div>
+        
+        <div class="login-box-body">
+            <p class="login-box-msg">Sign in to start your session</p>
+
+            <?php 
+            if($error_message != '') {
+                echo "<div class='error-message'>".$error_message."</div>";
+            }
+            ?>
+
+            <form action="" method="post">
+                <div class="form-group has-feedback">
+                    <input type="email" class="form-control" placeholder="Email Address" name="seller_email" value="<?php if(isset($_POST['seller_email'])) echo $_POST['seller_email']; ?>" required>
+                    <span class="glyphicon glyphicon-envelope form-control-feedback"></span>
+                </div>
+                <div class="form-group has-feedback">
+                    <input type="password" class="form-control" placeholder="Password" name="seller_password" required>
+                    <span class="glyphicon glyphicon-lock form-control-feedback"></span>
+                </div>
+                <div class="row">
+                    <div class="col-xs-8">
+                        <div class="checkbox icheck">
+                            <label>
+                                <input type="checkbox" name="remember_me"> Remember Me
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-xs-4">
+                        <button type="submit" name="form1" class="btn btn-primary btn-block btn-flat">Sign In</button>
+                    </div>
+                </div>
+            </form>
+
+            <div class="social-auth-links text-center">
+                <p>- OR -</p>
+                <a href="register.php" class="btn btn-block btn-social btn-google btn-flat" style="background-color: #00a65a; border-color: #00a65a;">
+                    <i class="fa fa-user-plus"></i> New Seller? Register Here
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <script src="../admin/js/jquery-2.2.4.min.js"></script>
+    <script src="../admin/js/bootstrap.min.js"></script>
+    <script src="../admin/js/icheck.min.js"></script>
+    
+    <script>
+        $(function () {
+            $('input').iCheck({
+                checkboxClass: 'icheckbox_square-blue',
+                radioClass: 'iradio_square-blue',
+                increaseArea: '20%'
+            });
+        });
+    </script>
+</body>
+</html>
