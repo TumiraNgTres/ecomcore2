@@ -47,6 +47,64 @@ if( !isset($_REQUEST['msg']) ) {
                             $local_payment_id
                         ));
 
+    // Save cart items to tbl_order immediately (before PayMongo redirect)
+    // This ensures order items are saved even if session is lost during external redirect
+    $i=0;
+    foreach($_SESSION['cart_p_id'] as $key => $value) { $i++; $arr_cart_p_id[$i] = $value; }
+    $i=0;
+    foreach($_SESSION['cart_p_name'] as $key => $value) { $i++; $arr_cart_p_name[$i] = $value; }
+    $i=0;
+    foreach($_SESSION['cart_size_name'] as $key => $value) { $i++; $arr_cart_size_name[$i] = $value; }
+    $i=0;
+    foreach($_SESSION['cart_color_name'] as $key => $value) { $i++; $arr_cart_color_name[$i] = $value; }
+    $i=0;
+    foreach($_SESSION['cart_p_qty'] as $key => $value) { $i++; $arr_cart_p_qty[$i] = $value; }
+    $i=0;
+    foreach($_SESSION['cart_p_current_price'] as $key => $value) { $i++; $arr_cart_p_current_price[$i] = $value; }
+
+    $i=0;
+    $statement = $pdo->prepare("SELECT * FROM tbl_product");
+    $statement->execute();
+    $result = $statement->fetchAll(PDO::FETCH_ASSOC);                            
+    foreach ($result as $row) {
+        $i++;
+        $arr_p_id[$i] = $row['p_id'];
+        $arr_p_qty[$i] = $row['p_qty'];
+    }
+
+    for($i=1;$i<=count($arr_cart_p_name);$i++) {
+        $statement = $pdo->prepare("INSERT INTO tbl_order (
+                        product_id,
+                        product_name,
+                        size, 
+                        color,
+                        quantity, 
+                        unit_price, 
+                        payment_id
+                        ) 
+                        VALUES (?,?,?,?,?,?,?)");
+        $statement->execute(array(
+                        $arr_cart_p_id[$i],
+                        $arr_cart_p_name[$i],
+                        $arr_cart_size_name[$i],
+                        $arr_cart_color_name[$i],
+                        $arr_cart_p_qty[$i],
+                        $arr_cart_p_current_price[$i],
+                        $local_payment_id
+                    ));
+
+        // Update the stock
+        for($j=1;$j<=count($arr_p_id);$j++) {
+            if($arr_p_id[$j] == $arr_cart_p_id[$i]) {
+                $current_qty = $arr_p_qty[$j];
+                break;
+            }
+        }
+        $final_quantity = $current_qty - $arr_cart_p_qty[$i];
+        $statement = $pdo->prepare("UPDATE tbl_product SET p_qty=? WHERE p_id=?");
+        $statement->execute(array($final_quantity,$arr_cart_p_id[$i]));
+    }
+
     // Create PayMongo Link (hosted checkout)
     $amount = intval(floatval($_POST['amount']) * 100); // convert to centavos
 

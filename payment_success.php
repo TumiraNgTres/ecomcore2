@@ -34,66 +34,10 @@ if(isset($_SESSION['paymongo_link_id']) && isset($_SESSION['paymongo_local_payme
             $status = isset($pay['status']) ? $pay['status'] : '';
 
             if(strtolower($status) == 'paid' || strtolower($status) == 'succeeded') {
-                // Update local payment record
+                // Update local payment record to completed
+                // Note: Orders were already created in payment/paymongo/init.php before redirect
                 $statement = $pdo->prepare("UPDATE tbl_payment SET txnid=?, payment_status=? WHERE payment_id=?");
                 $statement->execute(array($pay_id, 'Completed', $local_payment_id));
-
-                // Create orders and update stock
-                $i=0;
-                foreach($_SESSION['cart_p_id'] as $key => $value) { $i++; $arr_cart_p_id[$i] = $value; }
-                $i=0;
-                foreach($_SESSION['cart_p_name'] as $key => $value) { $i++; $arr_cart_p_name[$i] = $value; }
-                $i=0;
-                foreach($_SESSION['cart_size_name'] as $key => $value) { $i++; $arr_cart_size_name[$i] = $value; }
-                $i=0;
-                foreach($_SESSION['cart_color_name'] as $key => $value) { $i++; $arr_cart_color_name[$i] = $value; }
-                $i=0;
-                foreach($_SESSION['cart_p_qty'] as $key => $value) { $i++; $arr_cart_p_qty[$i] = $value; }
-                $i=0;
-                foreach($_SESSION['cart_p_current_price'] as $key => $value) { $i++; $arr_cart_p_current_price[$i] = $value; }
-
-                $i=0;
-                $statement = $pdo->prepare("SELECT * FROM tbl_product");
-                $statement->execute();
-                $result = $statement->fetchAll(PDO::FETCH_ASSOC);                            
-                foreach ($result as $row) {
-                    $i++;
-                    $arr_p_id[$i] = $row['p_id'];
-                    $arr_p_qty[$i] = $row['p_qty'];
-                }
-
-                for($i=1;$i<=count($arr_cart_p_name);$i++) {
-                    $statement = $pdo->prepare("INSERT INTO tbl_order (
-                                    product_id,
-                                    product_name,
-                                    size, 
-                                    color,
-                                    quantity, 
-                                    unit_price, 
-                                    payment_id
-                                    ) 
-                                    VALUES (?,?,?,?,?,?,?)");
-                    $statement->execute(array(
-                                    $arr_cart_p_id[$i],
-                                    $arr_cart_p_name[$i],
-                                    $arr_cart_size_name[$i],
-                                    $arr_cart_color_name[$i],
-                                    $arr_cart_p_qty[$i],
-                                    $arr_cart_p_current_price[$i],
-                                    $local_payment_id
-                                ));
-
-                    // Update the stock
-                    for($j=1;$j<=count($arr_p_id);$j++) {
-                        if($arr_p_id[$j] == $arr_cart_p_id[$i]) {
-                            $current_qty = $arr_p_qty[$j];
-                            break;
-                        }
-                    }
-                    $final_quantity = $current_qty - $arr_cart_p_qty[$i];
-                    $statement = $pdo->prepare("UPDATE tbl_product SET p_qty=? WHERE p_id=?");
-                    $statement->execute(array($final_quantity,$arr_cart_p_id[$i]));
-                }
             }
         }
 
