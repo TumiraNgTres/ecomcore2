@@ -345,7 +345,7 @@ if(!isset($_SESSION['cart_p_id'])) {
 
 
 
-                                    <form action="payment/paymongo/init.php" method="post" id="paymongo_form">
+                                    <form action="payment/paymongo/confirm.php" method="post" id="paymongo_form" target="_blank">
                                     	<?php $csrf->echoInputField(); ?>
                                         <input type="hidden" name="amount" value="<?php echo $final_total; ?>">
                                         <div class="col-md-12 form-group">
