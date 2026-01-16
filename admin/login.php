@@ -98,10 +98,10 @@ if(isset($_POST['form1'])) {
 
 		<form action="" method="post">
 			<?php $csrf->echoInputField(); ?>
-			<div class="form-group has-feedback">
+			<div class="form-group has-feedback" style="margin-bottom: 15px;">
 				<input class="form-control" placeholder="Email address" name="email" type="email" autocomplete="off" autofocus>
 			</div>
-			<div class="form-group has-feedback">
+			<div class="form-group has-feedback" style="margin-bottom: 15px;">
 				<input class="form-control" placeholder="Password" name="password" type="password" autocomplete="off" value="">
 			</div>
 			<div class="row">
