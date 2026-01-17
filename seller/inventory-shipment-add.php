@@ -1,6 +1,10 @@
 <?php require_once('header.php'); ?>
 
 <?php
+require_once('inc/CSRF_Protect.php');
+require_once('inc/inventory-helpers.php');
+
+$csrf = new CSRF_Protect();
 $seller_id = $_SESSION['seller']['seller_id'];
 
 $error_message = '';
@@ -29,31 +33,54 @@ $products = $statement->fetchAll(PDO::FETCH_ASSOC);
 $preselected_center = isset($_GET['center_id']) ? (int)$_GET['center_id'] : 0;
 
 if(isset($_POST['form1'])) {
-    $valid = 1;
-    
-    if(empty($_POST['fulfillment_center_id'])) {
-        $valid = 0;
-        $error_message .= 'Please select a fulfillment center<br>';
-    }
-    
-    if(empty($_POST['shipment_date'])) {
-        $valid = 0;
-        $error_message .= 'Shipment date is required<br>';
-    }
-    
-    if(!isset($_POST['product_id']) || count($_POST['product_id']) == 0) {
-        $valid = 0;
-        $error_message .= 'Please select at least one product<br>';
+    // Validate CSRF token first
+    if(!$csrf->validate_token()) {
+        $error_message = 'Invalid security token. Please refresh and try again.';
     } else {
-        // Validate quantities
-        foreach($_POST['product_id'] as $key => $product_id) {
-            if(empty($_POST['quantity'][$key]) || $_POST['quantity'][$key] <= 0) {
-                $valid = 0;
-                $error_message .= 'Please enter valid quantities for all selected products<br>';
-                break;
+        $valid = 1;
+        
+        if(empty($_POST['fulfillment_center_id'])) {
+            $valid = 0;
+            $error_message .= 'Please select a fulfillment center<br>';
+        }
+        
+        if(empty($_POST['shipment_date'])) {
+            $valid = 0;
+            $error_message .= 'Shipment date is required<br>';
+        }
+        
+        if(!isset($_POST['product_id']) || count($_POST['product_id']) == 0) {
+            $valid = 0;
+            $error_message .= 'Please select at least one product<br>';
+        } else {
+            // Validate quantities (basic validation)
+            foreach($_POST['product_id'] as $key => $product_id) {
+                if(empty($_POST['quantity'][$key]) || $_POST['quantity'][$key] <= 0) {
+                    $valid = 0;
+                    $error_message .= 'Please enter valid quantities for all selected products<br>';
+                    break;
+                }
+            }
+            
+            // Server-side inventory validation (prevents race conditions)
+            if($valid == 1) {
+                foreach($_POST['product_id'] as $key => $product_id) {
+                    $quantity = (int)$_POST['quantity'][$key];
+                    if($quantity > 0) {
+                        $validation = validateInventoryTransfer($pdo, $seller_id, (int)$product_id, $quantity);
+                        if(!$validation['valid']) {
+                            $valid = 0;
+                            // Get product name for better error message
+                            $stmt = $pdo->prepare("SELECT p_name FROM tbl_product WHERE p_id = ?");
+                            $stmt->execute([(int)$product_id]);
+                            $prod = $stmt->fetch(PDO::FETCH_ASSOC);
+                            $prodName = $prod ? $prod['p_name'] : "Product #$product_id";
+                            $error_message .= htmlspecialchars($prodName) . ': ' . $validation['message'] . '<br>';
+                        }
+                    }
+                }
             }
         }
-    }
     
     if($valid == 1) {
         try {
@@ -95,16 +122,13 @@ if(isset($_POST['form1'])) {
             $error_message = 'Error creating shipment: ' . $e->getMessage();
         }
     }
+    } // End CSRF validation
 }
 ?>
 
 <?php
-if($error_message != '') {
-    echo "<script>alert('".$error_message."')</script>";
-}
-if($success_message != '') {
-    echo "<script>alert('".$success_message."')</script>";
-}
+outputSafeAlert($error_message, 'error');
+outputSafeAlert($success_message, 'success');
 ?>
 
 <section class="content-header">
@@ -124,6 +148,7 @@ if($success_message != '') {
 					<h3 class="box-title">Shipment Information</h3>
 				</div>
 				<form action="" method="post">
+					<?php echo $csrf->get_token_field(); ?>
 					<div class="box-body">
 						<div class="form-group">
 							<label for="fulfillment_center_id">Fulfillment Center <span class="text-danger">*</span></label>

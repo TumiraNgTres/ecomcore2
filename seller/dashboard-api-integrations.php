@@ -3,71 +3,101 @@
 <?php
 $seller_id = $_SESSION['seller']['seller_id'];
 
-$error_message = '';
-$success_message = '';
-
-// Connect integration
+// Connect integration (with CSRF protection and proper encryption)
 if (isset($_POST['form_connect'])) {
-    $valid = 1;
-    
-    if (empty($_POST['platform'])) {
-        $valid = 0;
-        $error_message .= 'Platform is required.<br>';
-    }
-    if (empty($_POST['api_key'])) {
-        $valid = 0;
-        $error_message .= 'API Key is required.<br>';
-    }
-    
-    if ($valid == 1) {
-        // Simple encryption (in production, use proper encryption)
-        $api_secret = !empty($_POST['api_secret']) ? base64_encode($_POST['api_secret']) : null;
-        $access_token = !empty($_POST['access_token']) ? base64_encode($_POST['access_token']) : null;
+    if (!$csrf->validate_token()) {
+        $error_message = 'Security validation failed. Please try again.';
+    } else {
+        $validator = validate($_POST);
+        $validator->required(array(
+            'platform' => 'Platform',
+            'api_key' => 'API Key'
+        ));
+        $validator->inArray('platform', getAllowedPlatforms(), 'Platform');
         
-        // Check if integration exists
-        $statement = $pdo->prepare("SELECT integration_id FROM tbl_api_integrations WHERE seller_id = ? AND platform = ?");
-        $statement->execute(array($seller_id, $_POST['platform']));
-        $existing = $statement->fetch(PDO::FETCH_ASSOC);
-        
-        if ($existing) {
-            // Update
-            $statement = $pdo->prepare("
-                UPDATE tbl_api_integrations 
-                SET api_key = ?, api_secret = ?, access_token = ?, status = 'active', updated_at = NOW()
-                WHERE integration_id = ?
-            ");
-            $statement->execute(array($_POST['api_key'], $api_secret, $access_token, $existing['integration_id']));
+        if ($validator->passes()) {
+            try {
+                // Encrypt sensitive data using proper encryption
+                $api_secret = !empty($_POST['api_secret']) ? Encryption::encrypt($_POST['api_secret']) : null;
+                $access_token = !empty($_POST['access_token']) ? Encryption::encrypt($_POST['access_token']) : null;
+                
+                // Check if integration exists
+                $statement = $pdo->prepare("SELECT integration_id FROM tbl_api_integrations WHERE seller_id = ? AND platform = ?");
+                $statement->execute(array($seller_id, $_POST['platform']));
+                $existing = $statement->fetch(PDO::FETCH_ASSOC);
+                
+                if ($existing) {
+                    // Update
+                    $statement = $pdo->prepare("
+                        UPDATE tbl_api_integrations 
+                        SET api_key = ?, api_secret = ?, access_token = ?, status = 'active', updated_at = NOW()
+                        WHERE integration_id = ?
+                    ");
+                    $statement->execute(array($_POST['api_key'], $api_secret, $access_token, $existing['integration_id']));
+                } else {
+                    // Insert
+                    $statement = $pdo->prepare("
+                        INSERT INTO tbl_api_integrations 
+                        (seller_id, platform, api_key, api_secret, access_token, status)
+                        VALUES (?, ?, ?, ?, ?, 'active')
+                    ");
+                    $statement->execute(array($seller_id, $_POST['platform'], $_POST['api_key'], $api_secret, $access_token));
+                }
+                
+                $success_message = 'API integration connected successfully!';
+            } catch (Exception $e) {
+                error_log('API Integration error: ' . $e->getMessage());
+                $error_message = 'An error occurred. Please try again.';
+            }
         } else {
-            // Insert
-            $statement = $pdo->prepare("
-                INSERT INTO tbl_api_integrations 
-                (seller_id, platform, api_key, api_secret, access_token, status)
-                VALUES (?, ?, ?, ?, ?, 'active')
-            ");
-            $statement->execute(array($seller_id, $_POST['platform'], $_POST['api_key'], $api_secret, $access_token));
+            $error_message = $validator->getErrorsHtml();
         }
-        
-        $success_message = 'API integration connected successfully!';
     }
 }
 
-// Disconnect integration
+// Disconnect integration (with nonce verification)
 if (isset($_GET['disconnect']) && isset($_GET['id'])) {
-    $statement = $pdo->prepare("UPDATE tbl_api_integrations SET status = 'inactive' WHERE integration_id = ? AND seller_id = ?");
-    $statement->execute(array($_GET['id'], $seller_id));
-    $success_message = 'Integration disconnected successfully!';
+    $integration_id = intval($_GET['id']);
+    if (!$csrf->verify_nonce_request('disconnect', $integration_id)) {
+        $error_message = 'Security validation failed. Please try again.';
+    } else {
+        $statement = $pdo->prepare("UPDATE tbl_api_integrations SET status = 'inactive' WHERE integration_id = ? AND seller_id = ?");
+        $statement->execute(array($integration_id, $seller_id));
+        $success_message = 'Integration disconnected successfully!';
+    }
 }
 
-// Manual sync
+// Manual sync (with nonce verification)
 if (isset($_GET['sync']) && isset($_GET['id'])) {
-    // This would trigger the sync script
-    $success_message = 'Sync initiated. Data will be updated shortly.';
+    $integration_id = intval($_GET['id']);
+    if (!$csrf->verify_nonce_request('sync', $integration_id)) {
+        $error_message = 'Security validation failed. Please try again.';
+    } else {
+        // This would trigger the sync script
+        $success_message = 'Sync initiated. Data will be updated shortly.';
+    }
+}
+
+// Reconnect integration (with nonce verification)
+if (isset($_GET['connect']) && isset($_GET['id'])) {
+    $integration_id = intval($_GET['id']);
+    if (!$csrf->verify_nonce_request('connect', $integration_id)) {
+        $error_message = 'Security validation failed. Please try again.';
+    } else {
+        $statement = $pdo->prepare("UPDATE tbl_api_integrations SET status = 'active' WHERE integration_id = ? AND seller_id = ?");
+        $statement->execute(array($integration_id, $seller_id));
+        header('location: dashboard-api-integrations.php');
+        exit;
+    }
 }
 
 // Get all integrations
 $statement = $pdo->prepare("SELECT * FROM tbl_api_integrations WHERE seller_id = ? ORDER BY platform");
 $statement->execute(array($seller_id));
 $integrations = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+// Get allowed platforms for dropdown
+$allowed_platforms = getAllowedPlatforms();
 ?>
 
 <section class="content-header">
@@ -80,7 +110,7 @@ $integrations = $statement->fetchAll(PDO::FETCH_ASSOC);
     <?php endif; ?>
     
     <?php if($success_message != ''): ?>
-        <div class="alert alert-success"><?php echo $success_message; ?></div>
+        <div class="alert alert-success"><?php echo htmlspecialchars($success_message); ?></div>
     <?php endif; ?>
 
     <div class="row">
@@ -91,16 +121,16 @@ $integrations = $statement->fetchAll(PDO::FETCH_ASSOC);
                 </div>
                 <div class="box-body">
                     <form action="" method="POST">
+                        <?php echo $csrf->get_token_field(); ?>
                         <div class="row">
                             <div class="col-md-6">
                                 <div class="form-group">
                                     <label>Platform *</label>
                                     <select name="platform" class="form-control" required>
                                         <option value="">Select Platform</option>
-                                        <option value="Facebook">Facebook</option>
-                                        <option value="Instagram">Instagram</option>
-                                        <option value="Google Ads">Google Ads</option>
-                                        <option value="Twitter">Twitter</option>
+                                        <?php foreach ($allowed_platforms as $platform): ?>
+                                            <option value="<?php echo htmlspecialchars($platform); ?>"><?php echo htmlspecialchars($platform); ?></option>
+                                        <?php endforeach; ?>
                                     </select>
                                 </div>
                             </div>
@@ -116,13 +146,15 @@ $integrations = $statement->fetchAll(PDO::FETCH_ASSOC);
                             <div class="col-md-6">
                                 <div class="form-group">
                                     <label>API Secret</label>
-                                    <input type="password" name="api_secret" class="form-control">
+                                    <input type="password" name="api_secret" class="form-control" autocomplete="new-password">
+                                    <small class="help-block">Stored securely using AES-256 encryption</small>
                                 </div>
                             </div>
                             <div class="col-md-6">
                                 <div class="form-group">
                                     <label>Access Token</label>
-                                    <input type="text" name="access_token" class="form-control">
+                                    <input type="password" name="access_token" class="form-control" autocomplete="new-password">
+                                    <small class="help-block">Stored securely using AES-256 encryption</small>
                                 </div>
                             </div>
                         </div>
@@ -156,10 +188,10 @@ $integrations = $statement->fetchAll(PDO::FETCH_ASSOC);
                                 <?php foreach ($integrations as $integration): ?>
                                     <tr>
                                         <td><strong><?php echo htmlspecialchars($integration['platform']); ?></strong></td>
-                                        <td><?php echo substr($integration['api_key'], 0, 20) . '...'; ?></td>
+                                        <td><?php echo htmlspecialchars(substr($integration['api_key'], 0, 20)) . '...'; ?></td>
                                         <td>
-                                            <span class="label label-<?php echo $integration['status'] == 'active' ? 'success' : 'default'; ?>">
-                                                <?php echo ucfirst($integration['status']); ?>
+                                            <span class="label label-<?php echo $integration['status'] == 'active' ? 'success' : ($integration['status'] == 'error' ? 'danger' : 'default'); ?>">
+                                                <?php echo ucfirst(htmlspecialchars($integration['status'])); ?>
                                             </span>
                                         </td>
                                         <td>
@@ -167,10 +199,10 @@ $integrations = $statement->fetchAll(PDO::FETCH_ASSOC);
                                         </td>
                                         <td>
                                             <?php if ($integration['status'] == 'active'): ?>
-                                                <a href="?sync=1&id=<?php echo $integration['integration_id']; ?>" class="btn btn-xs btn-info">Sync Now</a>
-                                                <a href="?disconnect=1&id=<?php echo $integration['integration_id']; ?>" class="btn btn-xs btn-warning">Disconnect</a>
+                                                <a href="<?php echo $csrf->nonce_url('?sync=1&id=' . $integration['integration_id'], 'sync', $integration['integration_id']); ?>" class="btn btn-xs btn-info">Sync Now</a>
+                                                <a href="<?php echo $csrf->nonce_url('?disconnect=1&id=' . $integration['integration_id'], 'disconnect', $integration['integration_id']); ?>" class="btn btn-xs btn-warning">Disconnect</a>
                                             <?php else: ?>
-                                                <a href="?connect=1&id=<?php echo $integration['integration_id']; ?>" class="btn btn-xs btn-success">Reconnect</a>
+                                                <a href="<?php echo $csrf->nonce_url('?connect=1&id=' . $integration['integration_id'], 'connect', $integration['integration_id']); ?>" class="btn btn-xs btn-success">Reconnect</a>
                                             <?php endif; ?>
                                         </td>
                                     </tr>
@@ -187,4 +219,3 @@ $integrations = $statement->fetchAll(PDO::FETCH_ASSOC);
 </section>
 
 <?php require_once('footer.php'); ?>
-

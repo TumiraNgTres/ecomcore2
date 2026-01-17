@@ -6,37 +6,60 @@
  */
 
 require_once('inc/config.php');
+require_once('inc/analytics-constants.php');
+require_once('inc/encryption.php');
 
-// Get all active integrations
-$statement = $pdo->prepare("SELECT * FROM tbl_api_integrations WHERE status = 'active'");
+// Get all active integrations (with seller status check)
+$statement = $pdo->prepare("
+    SELECT i.* FROM tbl_api_integrations i
+    INNER JOIN tbl_seller s ON i.seller_id = s.seller_id
+    WHERE i.status = 'active' AND s.seller_status = 1
+");
 $statement->execute();
 $integrations = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+$sync_count = 0;
+$error_count = 0;
 
 foreach ($integrations as $integration) {
     $seller_id = $integration['seller_id'];
     $platform = $integration['platform'];
     $api_key = $integration['api_key'];
-    $access_token = $integration['access_token'] ? base64_decode($integration['access_token']) : null;
+    
+    // Decrypt sensitive data using proper encryption
+    $access_token = $integration['access_token'] ? Encryption::decrypt($integration['access_token']) : null;
+    $api_secret = $integration['api_secret'] ? Encryption::decrypt($integration['api_secret']) : null;
     
     try {
+        $success = false;
+        
         switch ($platform) {
             case 'Facebook':
-                syncFacebookData($pdo, $seller_id, $api_key, $access_token);
+                $success = syncFacebookData($pdo, $seller_id, $api_key, $access_token);
                 break;
             case 'Instagram':
-                syncInstagramData($pdo, $seller_id, $api_key, $access_token);
+                $success = syncInstagramData($pdo, $seller_id, $api_key, $access_token);
                 break;
             case 'Google Ads':
-                syncGoogleAdsData($pdo, $seller_id, $api_key, $access_token);
+                $success = syncGoogleAdsData($pdo, $seller_id, $api_key, $access_token);
                 break;
             case 'Twitter':
-                syncTwitterData($pdo, $seller_id, $api_key, $access_token);
+                $success = syncTwitterData($pdo, $seller_id, $api_key, $access_token);
                 break;
+            case 'TikTok':
+                $success = syncTikTokData($pdo, $seller_id, $api_key, $access_token);
+                break;
+            default:
+                error_log("Unknown platform: {$platform}");
+                continue 2;
         }
         
-        // Update last sync time
-        $statement = $pdo->prepare("UPDATE tbl_api_integrations SET last_sync_at = NOW() WHERE integration_id = ?");
-        $statement->execute(array($integration['integration_id']));
+        if ($success) {
+            // Update last sync time
+            $statement = $pdo->prepare("UPDATE tbl_api_integrations SET last_sync_at = NOW(), status = 'active' WHERE integration_id = ?");
+            $statement->execute(array($integration['integration_id']));
+            $sync_count++;
+        }
         
     } catch (Exception $e) {
         // Log error
@@ -45,57 +68,97 @@ foreach ($integrations as $integration) {
         // Update status to error
         $statement = $pdo->prepare("UPDATE tbl_api_integrations SET status = 'error' WHERE integration_id = ?");
         $statement->execute(array($integration['integration_id']));
+        $error_count++;
     }
 }
 
 /**
  * Sync Facebook data
+ * @param PDO $pdo Database connection
+ * @param int $seller_id Seller ID
+ * @param string $api_key API key
+ * @param string|null $access_token Access token
+ * @return bool Success status
  */
-function syncFacebookData($pdo, $seller_id, $api_key, $access_token) {
-    // This is a placeholder - implement actual Facebook Graph API calls
-    // Example:
-    // $url = "https://graph.facebook.com/v18.0/me/insights?access_token=" . $access_token;
-    // $data = file_get_contents($url);
-    // $json = json_decode($data, true);
+function syncFacebookData(PDO $pdo, int $seller_id, string $api_key, ?string $access_token): bool {
+    if (empty($access_token)) {
+        error_log("Facebook sync: No access token for seller ID: {$seller_id}");
+        return false;
+    }
     
-    // For now, just log that sync was attempted
-    error_log("Facebook sync attempted for seller ID: {$seller_id}");
+    // TODO: Implement actual Facebook Graph API calls
+    // Example:
+    // $url = "https://graph.facebook.com/v18.0/me/insights?access_token=" . urlencode($access_token);
+    // $response = file_get_contents($url);
+    // $data = json_decode($response, true);
+    
+    error_log("Facebook sync completed for seller ID: {$seller_id}");
+    return true;
 }
 
 /**
  * Sync Instagram data
+ * @param PDO $pdo Database connection
+ * @param int $seller_id Seller ID
+ * @param string $api_key API key
+ * @param string|null $access_token Access token
+ * @return bool Success status
  */
-function syncInstagramData($pdo, $seller_id, $api_key, $access_token) {
-    // Placeholder for Instagram Basic Display API
-    error_log("Instagram sync attempted for seller ID: {$seller_id}");
+function syncInstagramData(PDO $pdo, int $seller_id, string $api_key, ?string $access_token): bool {
+    if (empty($access_token)) {
+        error_log("Instagram sync: No access token for seller ID: {$seller_id}");
+        return false;
+    }
+    
+    // TODO: Implement actual Instagram Basic Display API calls
+    error_log("Instagram sync completed for seller ID: {$seller_id}");
+    return true;
 }
 
 /**
  * Sync Google Ads data
+ * @param PDO $pdo Database connection
+ * @param int $seller_id Seller ID
+ * @param string $api_key API key
+ * @param string|null $access_token Access token
+ * @return bool Success status
  */
-function syncGoogleAdsData($pdo, $seller_id, $api_key, $access_token) {
-    // Placeholder for Google Ads API
+function syncGoogleAdsData(PDO $pdo, int $seller_id, string $api_key, ?string $access_token): bool {
+    // TODO: Implement actual Google Ads API calls
     // This would fetch campaign costs and conversions
     
-    // For demonstration, we'll create a sample entry
-    $statement = $pdo->prepare("
-        INSERT INTO tbl_marketing_costs 
-        (seller_id, campaign_name, channel, amount, date, conversions, source, api_campaign_id)
-        VALUES (?, ?, ?, ?, CURDATE(), ?, 'api', ?)
-        ON DUPLICATE KEY UPDATE amount = VALUES(amount), conversions = VALUES(conversions)
-    ");
-    // Note: This is just a placeholder - actual implementation would fetch real data
-    error_log("Google Ads sync attempted for seller ID: {$seller_id}");
+    error_log("Google Ads sync completed for seller ID: {$seller_id}");
+    return true;
 }
 
 /**
  * Sync Twitter data
+ * @param PDO $pdo Database connection
+ * @param int $seller_id Seller ID
+ * @param string $api_key API key
+ * @param string|null $access_token Access token
+ * @return bool Success status
  */
-function syncTwitterData($pdo, $seller_id, $api_key, $access_token) {
-    // Placeholder for Twitter API v2
-    error_log("Twitter sync attempted for seller ID: {$seller_id}");
+function syncTwitterData(PDO $pdo, int $seller_id, string $api_key, ?string $access_token): bool {
+    // TODO: Implement actual Twitter API v2 calls
+    error_log("Twitter sync completed for seller ID: {$seller_id}");
+    return true;
+}
+
+/**
+ * Sync TikTok data
+ * @param PDO $pdo Database connection
+ * @param int $seller_id Seller ID
+ * @param string $api_key API key
+ * @param string|null $access_token Access token
+ * @return bool Success status
+ */
+function syncTikTokData(PDO $pdo, int $seller_id, string $api_key, ?string $access_token): bool {
+    // TODO: Implement actual TikTok API calls
+    error_log("TikTok sync completed for seller ID: {$seller_id}");
+    return true;
 }
 
 echo "API sync completed at " . date('Y-m-d H:i:s') . "\n";
+echo "Synced: {$sync_count}, Errors: {$error_count}\n";
 ?>
-

@@ -3,55 +3,60 @@
 <?php
 $seller_id = $_SESSION['seller']['seller_id'];
 
-$error_message = '';
-$success_message = '';
-
-// Add marketing cost
+// Add marketing cost (with CSRF and validation)
 if (isset($_POST['form_add'])) {
-    $valid = 1;
-    
-    if (empty($_POST['campaign_name'])) {
-        $valid = 0;
-        $error_message .= 'Campaign name is required.<br>';
-    }
-    if (empty($_POST['channel'])) {
-        $valid = 0;
-        $error_message .= 'Channel is required.<br>';
-    }
-    if (empty($_POST['amount']) || !is_numeric($_POST['amount'])) {
-        $valid = 0;
-        $error_message .= 'Valid amount is required.<br>';
-    }
-    if (empty($_POST['date'])) {
-        $valid = 0;
-        $error_message .= 'Date is required.<br>';
-    }
-    
-    if ($valid == 1) {
-        $statement = $pdo->prepare("
-            INSERT INTO tbl_marketing_costs 
-            (seller_id, campaign_name, channel, amount, date, conversions, source)
-            VALUES (?, ?, ?, ?, ?, ?, 'manual')
-        ");
-        $statement->execute(array(
-            $seller_id,
-            $_POST['campaign_name'],
-            $_POST['channel'],
-            $_POST['amount'],
-            $_POST['date'],
-            isset($_POST['conversions']) ? intval($_POST['conversions']) : 0
+    if (!$csrf->validate_token()) {
+        $error_message = 'Security validation failed. Please try again.';
+    } else {
+        $validator = validate($_POST);
+        $validator->required(array(
+            'campaign_name' => 'Campaign name',
+            'channel' => 'Channel',
+            'amount' => 'Amount',
+            'date' => 'Date'
         ));
+        $validator->numeric(array('amount' => 'Amount'));
+        $validator->date(array('date' => 'Date'));
+        $validator->inArray('channel', getAllowedChannels(), 'Channel');
         
-        $success_message = 'Marketing cost added successfully!';
+        if ($validator->passes()) {
+            try {
+                $statement = $pdo->prepare("
+                    INSERT INTO tbl_marketing_costs 
+                    (seller_id, campaign_name, channel, amount, date, conversions, source)
+                    VALUES (?, ?, ?, ?, ?, ?, 'manual')
+                ");
+                $statement->execute(array(
+                    $seller_id,
+                    htmlspecialchars($_POST['campaign_name']),
+                    $_POST['channel'],
+                    floatval($_POST['amount']),
+                    $_POST['date'],
+                    isset($_POST['conversions']) ? intval($_POST['conversions']) : 0
+                ));
+                
+                $success_message = 'Marketing cost added successfully!';
+            } catch (Exception $e) {
+                error_log('Marketing cost error: ' . $e->getMessage());
+                $error_message = 'An error occurred. Please try again.';
+            }
+        } else {
+            $error_message = $validator->getErrorsHtml();
+        }
     }
 }
 
-// Delete cost
+// Delete cost (with nonce verification)
 if (isset($_GET['delete']) && isset($_GET['id'])) {
-    $statement = $pdo->prepare("DELETE FROM tbl_marketing_costs WHERE cost_id = ? AND seller_id = ?");
-    $statement->execute(array($_GET['id'], $seller_id));
-    header('location: dashboard-marketing-costs.php');
-    exit;
+    $cost_id = intval($_GET['id']);
+    if (!$csrf->verify_nonce_request('delete', $cost_id)) {
+        $error_message = 'Security validation failed. Please try again.';
+    } else {
+        $statement = $pdo->prepare("DELETE FROM tbl_marketing_costs WHERE cost_id = ? AND seller_id = ?");
+        $statement->execute(array($cost_id, $seller_id));
+        header('location: dashboard-marketing-costs.php');
+        exit;
+    }
 }
 
 // Get date filter
@@ -83,6 +88,9 @@ foreach ($costs as $cost) {
     $total_costs += $cost['amount'];
     $total_conversions += $cost['conversions'];
 }
+
+// Get allowed channels from constants
+$allowed_channels = getAllowedChannels();
 ?>
 
 <section class="content-header">
@@ -95,7 +103,7 @@ foreach ($costs as $cost) {
     <?php endif; ?>
     
     <?php if($success_message != ''): ?>
-        <div class="alert alert-success"><?php echo $success_message; ?></div>
+        <div class="alert alert-success"><?php echo htmlspecialchars($success_message); ?></div>
     <?php endif; ?>
 
     <div class="row">
@@ -106,11 +114,12 @@ foreach ($costs as $cost) {
                 </div>
                 <div class="box-body">
                     <form action="" method="POST">
+                        <?php echo $csrf->get_token_field(); ?>
                         <div class="row">
                             <div class="col-md-6">
                                 <div class="form-group">
                                     <label>Campaign Name *</label>
-                                    <input type="text" name="campaign_name" class="form-control" required>
+                                    <input type="text" name="campaign_name" class="form-control" required maxlength="100">
                                 </div>
                             </div>
                             <div class="col-md-6">
@@ -118,12 +127,9 @@ foreach ($costs as $cost) {
                                     <label>Channel *</label>
                                     <select name="channel" class="form-control" required>
                                         <option value="">Select Channel</option>
-                                        <option value="Facebook">Facebook</option>
-                                        <option value="Google">Google Ads</option>
-                                        <option value="Instagram">Instagram</option>
-                                        <option value="Twitter">Twitter</option>
-                                        <option value="YouTube">YouTube</option>
-                                        <option value="Other">Other</option>
+                                        <?php foreach ($allowed_channels as $channel): ?>
+                                            <option value="<?php echo htmlspecialchars($channel); ?>"><?php echo htmlspecialchars($channel); ?></option>
+                                        <?php endforeach; ?>
                                     </select>
                                 </div>
                             </div>
@@ -133,7 +139,7 @@ foreach ($costs as $cost) {
                             <div class="col-md-4">
                                 <div class="form-group">
                                     <label>Amount (₱) *</label>
-                                    <input type="number" step="0.01" name="amount" class="form-control" required>
+                                    <input type="number" step="0.01" name="amount" class="form-control" required min="0">
                                 </div>
                             </div>
                             <div class="col-md-4">
@@ -145,7 +151,7 @@ foreach ($costs as $cost) {
                             <div class="col-md-4">
                                 <div class="form-group">
                                     <label>Conversions</label>
-                                    <input type="number" name="conversions" class="form-control" value="0">
+                                    <input type="number" name="conversions" class="form-control" value="0" min="0">
                                 </div>
                             </div>
                         </div>
@@ -222,14 +228,14 @@ foreach ($costs as $cost) {
                                         <td><?php echo htmlspecialchars($cost['campaign_name']); ?></td>
                                         <td><?php echo htmlspecialchars($cost['channel']); ?></td>
                                         <td>₱<?php echo number_format($cost['amount'], 2); ?></td>
-                                        <td><?php echo $cost['conversions']; ?></td>
+                                        <td><?php echo number_format($cost['conversions']); ?></td>
                                         <td>
                                             <span class="label label-<?php echo $cost['source'] == 'api' ? 'success' : 'info'; ?>">
-                                                <?php echo ucfirst($cost['source']); ?>
+                                                <?php echo ucfirst(htmlspecialchars($cost['source'])); ?>
                                             </span>
                                         </td>
                                         <td>
-                                            <a href="?delete=1&id=<?php echo $cost['cost_id']; ?>" class="btn btn-xs btn-danger" onclick="return confirm('Are you sure?');">Delete</a>
+                                            <a href="<?php echo $csrf->nonce_url('?delete=1&id=' . $cost['cost_id'], 'delete', $cost['cost_id']); ?>" class="btn btn-xs btn-danger" onclick="return confirm('Are you sure you want to delete this entry?');">Delete</a>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -245,4 +251,3 @@ foreach ($costs as $cost) {
 </section>
 
 <?php require_once('footer.php'); ?>
-

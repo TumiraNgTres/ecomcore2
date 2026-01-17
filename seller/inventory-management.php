@@ -1,6 +1,10 @@
 <?php require_once('header.php'); ?>
 
 <?php
+require_once('inc/CSRF_Protect.php');
+require_once('inc/inventory-helpers.php');
+
+$csrf = new CSRF_Protect();
 $seller_id = $_SESSION['seller']['seller_id'];
 $center_id = isset($_GET['center_id']) ? (int)$_GET['center_id'] : 0;
 
@@ -90,12 +94,8 @@ $fulfillment_centers = $statement->fetchAll(PDO::FETCH_ASSOC);
 ?>
 
 <?php
-if($error_message != '') {
-    echo "<script>alert('".$error_message."')</script>";
-}
-if($success_message != '') {
-    echo "<script>alert('".$success_message."')</script>";
-}
+outputSafeAlert($error_message, 'error');
+outputSafeAlert($success_message, 'success');
 ?>
 
 <section class="content-header">

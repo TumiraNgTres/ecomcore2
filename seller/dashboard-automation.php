@@ -3,87 +3,100 @@
 <?php
 $seller_id = $_SESSION['seller']['seller_id'];
 
-$error_message = '';
-$success_message = '';
-
-// Add new automation rule
+// Add new automation rule (with CSRF and validation)
 if (isset($_POST['form_add'])) {
-    $valid = 1;
-    
-    if (empty($_POST['rule_name'])) {
-        $valid = 0;
-        $error_message .= 'Rule name is required.<br>';
-    }
-    if (empty($_POST['metric_type'])) {
-        $valid = 0;
-        $error_message .= 'Metric type is required.<br>';
-    }
-    if (empty($_POST['condition'])) {
-        $valid = 0;
-        $error_message .= 'Condition is required.<br>';
-    }
-    if (empty($_POST['threshold_value'])) {
-        $valid = 0;
-        $error_message .= 'Threshold value is required.<br>';
-    }
-    if (empty($_POST['action_type'])) {
-        $valid = 0;
-        $error_message .= 'Action type is required.<br>';
-    }
-    
-    if ($valid == 1) {
-        $action_config = json_encode(array(
-            'email' => isset($_POST['action_email']) ? $_POST['action_email'] : '',
-            'message' => isset($_POST['action_message']) ? $_POST['action_message'] : ''
+    if (!$csrf->validate_token()) {
+        $error_message = 'Security validation failed. Please try again.';
+    } else {
+        $validator = validate($_POST);
+        $validator->required(array(
+            'rule_name' => 'Rule name',
+            'metric_type' => 'Metric type',
+            'condition' => 'Condition',
+            'threshold_value' => 'Threshold value',
+            'action_type' => 'Action type'
         ));
+        $validator->numeric(array('threshold_value' => 'Threshold value'));
+        $validator->inArray('metric_type', array_keys(getMetricTypes()), 'Metric type');
+        $validator->inArray('condition', array_keys(getConditionTypes()), 'Condition');
+        $validator->inArray('action_type', array_keys(getActionTypes()), 'Action type');
         
-        $statement = $pdo->prepare("
-            INSERT INTO tbl_automation_rules 
-            (seller_id, rule_name, metric_type, `condition`, threshold_value, action_type, action_config, is_active)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ");
-        $statement->execute(array(
-            $seller_id,
-            $_POST['rule_name'],
-            $_POST['metric_type'],
-            $_POST['condition'],
-            $_POST['threshold_value'],
-            $_POST['action_type'],
-            $action_config,
-            isset($_POST['is_active']) ? 1 : 0
-        ));
-        
-        $success_message = 'Automation rule added successfully!';
+        if ($validator->passes()) {
+            try {
+                $action_config = json_encode(array(
+                    'email' => isset($_POST['action_email']) ? filter_var($_POST['action_email'], FILTER_SANITIZE_EMAIL) : '',
+                    'message' => isset($_POST['action_message']) ? htmlspecialchars($_POST['action_message']) : ''
+                ));
+                
+                $statement = $pdo->prepare("
+                    INSERT INTO tbl_automation_rules 
+                    (seller_id, rule_name, metric_type, `condition`, threshold_value, action_type, action_config, is_active)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ");
+                $statement->execute(array(
+                    $seller_id,
+                    $_POST['rule_name'],
+                    $_POST['metric_type'],
+                    $_POST['condition'],
+                    floatval($_POST['threshold_value']),
+                    $_POST['action_type'],
+                    $action_config,
+                    isset($_POST['is_active']) ? 1 : 0
+                ));
+                
+                $success_message = 'Automation rule added successfully!';
+            } catch (Exception $e) {
+                error_log('Automation rule error: ' . $e->getMessage());
+                $error_message = 'An error occurred. Please try again.';
+            }
+        } else {
+            $error_message = $validator->getErrorsHtml();
+        }
     }
 }
 
-// Update rule status
+// Update rule status (with nonce verification)
 if (isset($_GET['toggle']) && isset($_GET['id'])) {
-    $statement = $pdo->prepare("SELECT is_active FROM tbl_automation_rules WHERE rule_id = ? AND seller_id = ?");
-    $statement->execute(array($_GET['id'], $seller_id));
-    $rule = $statement->fetch(PDO::FETCH_ASSOC);
-    
-    if ($rule) {
-        $new_status = $rule['is_active'] ? 0 : 1;
-        $statement = $pdo->prepare("UPDATE tbl_automation_rules SET is_active = ? WHERE rule_id = ? AND seller_id = ?");
-        $statement->execute(array($new_status, $_GET['id'], $seller_id));
+    $rule_id = intval($_GET['id']);
+    if (!$csrf->verify_nonce_request('toggle', $rule_id)) {
+        $error_message = 'Security validation failed. Please try again.';
+    } else {
+        $statement = $pdo->prepare("SELECT is_active FROM tbl_automation_rules WHERE rule_id = ? AND seller_id = ?");
+        $statement->execute(array($rule_id, $seller_id));
+        $rule = $statement->fetch(PDO::FETCH_ASSOC);
+        
+        if ($rule) {
+            $new_status = $rule['is_active'] ? 0 : 1;
+            $statement = $pdo->prepare("UPDATE tbl_automation_rules SET is_active = ? WHERE rule_id = ? AND seller_id = ?");
+            $statement->execute(array($new_status, $rule_id, $seller_id));
+            header('location: dashboard-automation.php');
+            exit;
+        }
+    }
+}
+
+// Delete rule (with nonce verification)
+if (isset($_GET['delete']) && isset($_GET['id'])) {
+    $rule_id = intval($_GET['id']);
+    if (!$csrf->verify_nonce_request('delete', $rule_id)) {
+        $error_message = 'Security validation failed. Please try again.';
+    } else {
+        $statement = $pdo->prepare("DELETE FROM tbl_automation_rules WHERE rule_id = ? AND seller_id = ?");
+        $statement->execute(array($rule_id, $seller_id));
         header('location: dashboard-automation.php');
         exit;
     }
-}
-
-// Delete rule
-if (isset($_GET['delete']) && isset($_GET['id'])) {
-    $statement = $pdo->prepare("DELETE FROM tbl_automation_rules WHERE rule_id = ? AND seller_id = ?");
-    $statement->execute(array($_GET['id'], $seller_id));
-    header('location: dashboard-automation.php');
-    exit;
 }
 
 // Get all automation rules
 $statement = $pdo->prepare("SELECT * FROM tbl_automation_rules WHERE seller_id = ? ORDER BY created_at DESC");
 $statement->execute(array($seller_id));
 $rules = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+// Get options from constants
+$metric_types = getMetricTypes();
+$condition_types = getConditionTypes();
+$action_types = getActionTypes();
 ?>
 
 <section class="content-header">
@@ -96,7 +109,7 @@ $rules = $statement->fetchAll(PDO::FETCH_ASSOC);
     <?php endif; ?>
     
     <?php if($success_message != ''): ?>
-        <div class="alert alert-success"><?php echo $success_message; ?></div>
+        <div class="alert alert-success"><?php echo htmlspecialchars($success_message); ?></div>
     <?php endif; ?>
 
     <div class="row">
@@ -107,11 +120,12 @@ $rules = $statement->fetchAll(PDO::FETCH_ASSOC);
                 </div>
                 <div class="box-body">
                     <form action="" method="POST">
+                        <?php echo $csrf->get_token_field(); ?>
                         <div class="row">
                             <div class="col-md-6">
                                 <div class="form-group">
                                     <label>Rule Name *</label>
-                                    <input type="text" name="rule_name" class="form-control" required>
+                                    <input type="text" name="rule_name" class="form-control" required maxlength="100">
                                 </div>
                             </div>
                             <div class="col-md-6">
@@ -119,17 +133,9 @@ $rules = $statement->fetchAll(PDO::FETCH_ASSOC);
                                     <label>Metric Type *</label>
                                     <select name="metric_type" class="form-control" required>
                                         <option value="">Select Metric</option>
-                                        <option value="CAC">Customer Acquisition Cost (CAC)</option>
-                                        <option value="CLV">Customer Lifetime Value (CLV)</option>
-                                        <option value="conversion_rate">Conversion Rate</option>
-                                        <option value="churn_rate">Churn Rate</option>
-                                        <option value="abandoned_cart_rate">Abandoned Cart Rate</option>
-                                        <option value="order_completion_rate">Order Completion Rate</option>
-                                        <option value="customer_retention_rate">Customer Retention Rate</option>
-                                        <option value="refund_return_rate">Refund/Return Rate</option>
-                                        <option value="csat">CSAT Score</option>
-                                        <option value="nps">NPS Score</option>
-                                        <option value="revenue">Revenue</option>
+                                        <?php foreach ($metric_types as $key => $label): ?>
+                                            <option value="<?php echo htmlspecialchars($key); ?>"><?php echo htmlspecialchars($label); ?></option>
+                                        <?php endforeach; ?>
                                     </select>
                                 </div>
                             </div>
@@ -141,9 +147,9 @@ $rules = $statement->fetchAll(PDO::FETCH_ASSOC);
                                     <label>Condition *</label>
                                     <select name="condition" class="form-control" required>
                                         <option value="">Select Condition</option>
-                                        <option value="above">Above</option>
-                                        <option value="below">Below</option>
-                                        <option value="equals">Equals</option>
+                                        <?php foreach ($condition_types as $key => $label): ?>
+                                            <option value="<?php echo htmlspecialchars($key); ?>"><?php echo htmlspecialchars($label); ?></option>
+                                        <?php endforeach; ?>
                                     </select>
                                 </div>
                             </div>
@@ -156,11 +162,11 @@ $rules = $statement->fetchAll(PDO::FETCH_ASSOC);
                             <div class="col-md-4">
                                 <div class="form-group">
                                     <label>Action Type *</label>
-                                    <select name="action_type" class="form-control" required>
+                                    <select name="action_type" id="action_type" class="form-control" required>
                                         <option value="">Select Action</option>
-                                        <option value="email">Send Email Alert</option>
-                                        <option value="notification">Show Notification</option>
-                                        <option value="tag_customer">Tag Customers</option>
+                                        <?php foreach ($action_types as $key => $label): ?>
+                                            <option value="<?php echo htmlspecialchars($key); ?>"><?php echo htmlspecialchars($label); ?></option>
+                                        <?php endforeach; ?>
                                     </select>
                                 </div>
                             </div>
@@ -176,7 +182,7 @@ $rules = $statement->fetchAll(PDO::FETCH_ASSOC);
                             <div class="col-md-6">
                                 <div class="form-group">
                                     <label>Message</label>
-                                    <input type="text" name="action_message" class="form-control" placeholder="Alert message">
+                                    <input type="text" name="action_message" class="form-control" placeholder="Alert message" maxlength="255">
                                 </div>
                             </div>
                         </div>
@@ -219,10 +225,10 @@ $rules = $statement->fetchAll(PDO::FETCH_ASSOC);
                                 <?php foreach ($rules as $rule): ?>
                                     <tr>
                                         <td><?php echo htmlspecialchars($rule['rule_name']); ?></td>
-                                        <td><?php echo htmlspecialchars($rule['metric_type']); ?></td>
-                                        <td><?php echo ucfirst($rule['condition']); ?></td>
+                                        <td><?php echo htmlspecialchars(isset($metric_types[$rule['metric_type']]) ? $metric_types[$rule['metric_type']] : $rule['metric_type']); ?></td>
+                                        <td><?php echo ucfirst(htmlspecialchars($rule['condition'])); ?></td>
                                         <td><?php echo htmlspecialchars($rule['threshold_value']); ?></td>
-                                        <td><?php echo ucfirst(str_replace('_', ' ', $rule['action_type'])); ?></td>
+                                        <td><?php echo ucfirst(str_replace('_', ' ', htmlspecialchars($rule['action_type']))); ?></td>
                                         <td>
                                             <span class="label label-<?php echo $rule['is_active'] ? 'success' : 'default'; ?>">
                                                 <?php echo $rule['is_active'] ? 'Active' : 'Inactive'; ?>
@@ -232,10 +238,10 @@ $rules = $statement->fetchAll(PDO::FETCH_ASSOC);
                                             <?php echo $rule['last_triggered_at'] ? date('M d, Y H:i', strtotime($rule['last_triggered_at'])) : 'Never'; ?>
                                         </td>
                                         <td>
-                                            <a href="?toggle=1&id=<?php echo $rule['rule_id']; ?>" class="btn btn-xs btn-default">
+                                            <a href="<?php echo $csrf->nonce_url('?toggle=1&id=' . $rule['rule_id'], 'toggle', $rule['rule_id']); ?>" class="btn btn-xs btn-default">
                                                 <?php echo $rule['is_active'] ? 'Deactivate' : 'Activate'; ?>
                                             </a>
-                                            <a href="?delete=1&id=<?php echo $rule['rule_id']; ?>" class="btn btn-xs btn-danger" onclick="return confirm('Are you sure?');">Delete</a>
+                                            <a href="<?php echo $csrf->nonce_url('?delete=1&id=' . $rule['rule_id'], 'delete', $rule['rule_id']); ?>" class="btn btn-xs btn-danger" onclick="return confirm('Are you sure you want to delete this rule?');">Delete</a>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -250,7 +256,11 @@ $rules = $statement->fetchAll(PDO::FETCH_ASSOC);
     </div>
 </section>
 
-
+<script>
+document.getElementById('action_type').addEventListener('change', function() {
+    document.getElementById('emailActionConfig').style.display = 
+        this.value === 'email' ? 'block' : 'none';
+});
+</script>
 
 <?php require_once('footer.php'); ?>
-

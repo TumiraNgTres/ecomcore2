@@ -5,6 +5,7 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 require_once('inc/config.php');
+require_once('inc/analytics-constants.php');
 require_once('inc/analytics-functions.php');
 
 // Set error handler to catch fatal PHP errors only
@@ -169,16 +170,19 @@ try {
         break;
     }
 } catch (Exception $e) {
+    // Log detailed error for debugging (not exposed to client)
+    error_log('Analytics API Error: ' . $e->getMessage() . ' in ' . $e->getFile() . ':' . $e->getLine());
+    
+    // Return generic error message to client
     echo json_encode(array(
         'success' => false, 
-        'error' => 'Error: ' . $e->getMessage(),
-        'file' => $e->getFile(),
-        'line' => $e->getLine()
+        'error' => 'An error occurred while processing your request. Please try again.'
     ));
 }
 
 /**
  * Get revenue chart data by granularity
+ * Optimized: Uses single query with GROUP BY instead of N+1 queries
  */
 function getRevenueChartData($pdo, $seller_id, $start_date, $end_date, $granularity) {
     $labels = array();
@@ -187,72 +191,88 @@ function getRevenueChartData($pdo, $seller_id, $start_date, $end_date, $granular
     
     $start = new DateTime($start_date);
     $end = new DateTime($end_date);
-    $interval = null;
-    $format = '';
     
+    // Determine SQL date format and PHP format based on granularity
     switch ($granularity) {
         case 'daily':
+            $sql_format = '%Y-%m-%d';
+            $php_format = 'Y-m-d';
+            $display_format = 'M d';
             $interval = new DateInterval('P1D');
-            $format = 'M d';
             break;
         case 'weekly':
+            $sql_format = '%x-%v';  // ISO year-week
+            $php_format = 'o-W';
+            $display_format = 'M d, Y';
             $interval = new DateInterval('P1W');
-            $format = 'M d, Y';
             break;
         case 'monthly':
+            $sql_format = '%Y-%m';
+            $php_format = 'Y-m';
+            $display_format = 'M Y';
             $interval = new DateInterval('P1M');
-            $format = 'M Y';
             break;
         case 'quarterly':
-            $interval = new DateInterval('P3M');
-            $format = 'Q Y';
+            $sql_format = '%Y-%m'; // Group by month, aggregate in PHP
+            $php_format = 'Y-m';
+            $display_format = 'M Y';
+            $interval = new DateInterval('P1M');
             break;
         case 'yearly':
+            $sql_format = '%Y';
+            $php_format = 'Y';
+            $display_format = 'Y';
             $interval = new DateInterval('P1Y');
-            $format = 'Y';
             break;
         default:
+            $sql_format = '%Y-%m-%d';
+            $php_format = 'Y-m-d';
+            $display_format = 'M d';
             $interval = new DateInterval('P1D');
-            $format = 'M d';
     }
     
-    // Include end date in period
+    // Single query to fetch all data grouped by period
+    $statement = $pdo->prepare("
+        SELECT 
+            DATE_FORMAT(p.payment_date, ?) as period_key,
+            SUM(p.paid_amount) as revenue, 
+            COUNT(DISTINCT p.payment_id) as orders
+        FROM tbl_payment p
+        INNER JOIN tbl_order o ON p.payment_id = o.payment_id
+        INNER JOIN tbl_product pr ON o.product_id = pr.p_id
+        WHERE pr.seller_id = ? AND p.payment_status = 'Completed'
+        AND DATE(p.payment_date) BETWEEN ? AND ?
+        GROUP BY period_key
+        ORDER BY period_key ASC
+    ");
+    $statement->execute(array($sql_format, $seller_id, $start_date, $end_date));
+    $results = $statement->fetchAll(PDO::FETCH_ASSOC);
+    
+    // Create lookup map for quick access
+    $data_map = array();
+    foreach ($results as $row) {
+        $data_map[$row['period_key']] = array(
+            'revenue' => round($row['revenue'], 2),
+            'orders' => (int)$row['orders']
+        );
+    }
+    
+    // Generate all period labels and fill with data (or 0 for missing periods)
     $end_inclusive = clone $end;
     $end_inclusive->modify('+1 day');
     $period = new DatePeriod($start, $interval, $end_inclusive);
     
     foreach ($period as $date) {
-        $date_clone = clone $date;
-        $period_start = $date_clone->format('Y-m-d');
-        $period_end = $period_start;
+        $key = $date->format($php_format);
+        $labels[] = $date->format($display_format);
         
-        if ($granularity == 'daily') {
-            $period_end = $period_start;
-        } elseif ($granularity == 'weekly') {
-            $period_end = $date_clone->modify('+6 days')->format('Y-m-d');
-        } elseif ($granularity == 'monthly') {
-            $period_end = $date_clone->modify('last day of this month')->format('Y-m-d');
-        } elseif ($granularity == 'quarterly') {
-            $period_end = $date_clone->modify('last day of +2 months')->format('Y-m-d');
-        } elseif ($granularity == 'yearly') {
-            $period_end = $date_clone->modify('last day of December')->format('Y-m-d');
+        if (isset($data_map[$key])) {
+            $revenue[] = $data_map[$key]['revenue'];
+            $orders[] = $data_map[$key]['orders'];
+        } else {
+            $revenue[] = 0;
+            $orders[] = 0;
         }
-        
-        $labels[] = $date->format($format);
-        
-        $statement = $pdo->prepare("
-            SELECT SUM(p.paid_amount) as revenue, COUNT(DISTINCT p.payment_id) as orders
-            FROM tbl_payment p
-            INNER JOIN tbl_order o ON p.payment_id = o.payment_id
-            INNER JOIN tbl_product pr ON o.product_id = pr.p_id
-            WHERE pr.seller_id = ? AND p.payment_status = 'Completed'
-            AND DATE(p.payment_date) BETWEEN ? AND ?
-        ");
-        $statement->execute(array($seller_id, $period_start, $period_end));
-        $data = $statement->fetch(PDO::FETCH_ASSOC);
-        
-        $revenue[] = $data['revenue'] ? round($data['revenue'], 2) : 0;
-        $orders[] = $data['orders'] ? $data['orders'] : 0;
     }
     
     return array(

@@ -1,6 +1,10 @@
 <?php require_once('header.php'); ?>
 
 <?php
+require_once('inc/CSRF_Protect.php');
+require_once('inc/inventory-helpers.php');
+
+$csrf = new CSRF_Protect();
 $seller_id = $_SESSION['seller']['seller_id'];
 
 $error_message = '';
@@ -32,7 +36,7 @@ if(!$shipment) {
     exit;
 }
 
-// Get shipment items
+// Get shipment items (with current received quantities for delta calculation)
 $statement = $pdo->prepare("SELECT 
     tfsi.*,
     tp.p_name,
@@ -45,127 +49,185 @@ ORDER BY tp.p_name ASC");
 $statement->execute(array($shipment_id));
 $shipment_items = $statement->fetchAll(PDO::FETCH_ASSOC);
 
+// Build lookup of current received quantities for delta calculation
+$current_received = [];
+foreach($shipment_items as $item) {
+    $current_received[$item['item_id']] = (int)$item['received_quantity'];
+}
+
 // Handle form submission for receiving items
 if(isset($_POST['form_receive'])) {
-    $valid = 1;
-    
-    if(empty($_POST['received_quantities'])) {
-        $valid = 0;
-        $error_message .= 'Please enter received quantities<br>';
-    }
-    
-    if($valid == 1) {
-        try {
-            $pdo->beginTransaction();
-            
-            $all_received = true;
-            $total_received = 0;
-            
-            // Update received quantities
-            foreach($_POST['received_quantities'] as $item_id => $received_qty) {
-                $item_id = (int)$item_id;
-                $received_qty = (int)$received_qty;
+    // Validate CSRF token
+    if(!$csrf->validate_token()) {
+        $error_message = 'Invalid security token. Please refresh and try again.';
+    } else {
+        $valid = 1;
+        
+        if(empty($_POST['received_quantities'])) {
+            $valid = 0;
+            $error_message .= 'Please enter received quantities<br>';
+        }
+        
+        if($valid == 1) {
+            try {
+                $pdo->beginTransaction();
                 
-                // Get original quantity
-                $statement = $pdo->prepare("SELECT quantity FROM tbl_fulfillment_shipment_item WHERE item_id = ?");
-                $statement->execute(array($item_id));
-                $item = $statement->fetch(PDO::FETCH_ASSOC);
+                $all_received = true;
+                $total_shipped = 0;
+                $total_now_received = 0;
+                $inventory_updated = false;
                 
-                if($item && $received_qty <= $item['quantity']) {
+                // Process each item - calculate delta and update inventory incrementally
+                foreach($_POST['received_quantities'] as $item_id => $new_received_qty) {
+                    $item_id = (int)$item_id;
+                    $new_received_qty = (int)$new_received_qty;
+                    $previous_received = isset($current_received[$item_id]) ? $current_received[$item_id] : 0;
+                    
+                    // Get shipped quantity for this item
+                    $statement = $pdo->prepare("SELECT quantity, product_id FROM tbl_fulfillment_shipment_item WHERE item_id = ? AND shipment_id = ?");
+                    $statement->execute(array($item_id, $shipment_id));
+                    $item = $statement->fetch(PDO::FETCH_ASSOC);
+                    
+                    if(!$item) continue;
+                    
+                    $shipped_qty = (int)$item['quantity'];
+                    $product_id = (int)$item['product_id'];
+                    $total_shipped += $shipped_qty;
+                    
+                    // Validate: new received cannot exceed shipped quantity
+                    if($new_received_qty > $shipped_qty) {
+                        $new_received_qty = $shipped_qty;
+                    }
+                    
+                    // Validate: new received cannot be less than previous (no un-receiving)
+                    if($new_received_qty < $previous_received) {
+                        $new_received_qty = $previous_received;
+                    }
+                    
+                    $total_now_received += $new_received_qty;
+                    
+                    // Calculate delta (new items received since last update)
+                    $delta = $new_received_qty - $previous_received;
+                    
+                    // Update received quantity in shipment item
                     $statement = $pdo->prepare("UPDATE tbl_fulfillment_shipment_item SET received_quantity = ? WHERE item_id = ?");
-                    $statement->execute(array($received_qty, $item_id));
+                    $statement->execute(array($new_received_qty, $item_id));
                     
-                    $total_received += $received_qty;
+                    // If there's a delta, update inventory immediately
+                    if($delta > 0) {
+                        $inventory_updated = true;
+                        
+                        // Add to fulfillment center inventory
+                        updateInventoryQuantity(
+                            $pdo, 
+                            $seller_id, 
+                            $product_id, 
+                            LOCATION_FULFILLMENT_CENTER, 
+                            $shipment['fulfillment_center_id'], 
+                            $delta
+                        );
+                        
+                        // Deduct from seller warehouse inventory
+                        updateInventoryQuantity(
+                            $pdo, 
+                            $seller_id, 
+                            $product_id, 
+                            LOCATION_SELLER_WAREHOUSE, 
+                            null, 
+                            -$delta
+                        );
+                    }
                     
-                    if($received_qty < $item['quantity']) {
+                    // Check if this item is fully received
+                    if($new_received_qty < $shipped_qty) {
                         $all_received = false;
                     }
                 }
-            }
-            
-            // Update shipment status
-            if($all_received && $total_received > 0) {
-                $statement = $pdo->prepare("UPDATE tbl_fulfillment_shipment SET status = 'received', arrival_date = CURDATE() WHERE shipment_id = ?");
-                $statement->execute(array($shipment_id));
                 
-                // Update inventory at fulfillment center
-                foreach($shipment_items as $item) {
-                    $received_qty = isset($_POST['received_quantities'][$item['item_id']]) ? (int)$_POST['received_quantities'][$item['item_id']] : 0;
-                    
-                    if($received_qty > 0) {
-                        // Check if inventory record exists
-                        $statement = $pdo->prepare("SELECT * FROM tbl_seller_inventory 
-                            WHERE seller_id = ? AND product_id = ? AND location_type = 'fulfillment_center' AND location_id = ?");
-                        $statement->execute(array($seller_id, $item['product_id'], $shipment['fulfillment_center_id']));
-                        
-                        if($statement->rowCount() > 0) {
-                            // Update existing inventory
-                            $statement = $pdo->prepare("UPDATE tbl_seller_inventory 
-                                SET quantity = quantity + ? 
-                                WHERE seller_id = ? AND product_id = ? AND location_type = 'fulfillment_center' AND location_id = ?");
-                            $statement->execute(array($received_qty, $seller_id, $item['product_id'], $shipment['fulfillment_center_id']));
-                        } else {
-                            // Create new inventory record
-                            $statement = $pdo->prepare("INSERT INTO tbl_seller_inventory 
-                                (seller_id, product_id, location_type, location_id, quantity, min_stock_level, reorder_point) 
-                                VALUES (?, ?, 'fulfillment_center', ?, ?, 10, 20)");
-                            $statement->execute(array($seller_id, $item['product_id'], $shipment['fulfillment_center_id'], $received_qty));
-                        }
-                        
-                        // Deduct from seller warehouse inventory
-                        $statement = $pdo->prepare("SELECT * FROM tbl_seller_inventory 
-                            WHERE seller_id = ? AND product_id = ? AND location_type = 'seller_warehouse'");
-                        $statement->execute(array($seller_id, $item['product_id']));
-                        
-                        if($statement->rowCount() > 0) {
-                            $statement = $pdo->prepare("UPDATE tbl_seller_inventory 
-                                SET quantity = GREATEST(0, quantity - ?) 
-                                WHERE seller_id = ? AND product_id = ? AND location_type = 'seller_warehouse'");
-                            $statement->execute(array($received_qty, $seller_id, $item['product_id']));
-                        }
-                    }
+                // Update shipment status based on receipt completeness
+                if($all_received && $total_now_received > 0 && $total_now_received >= $total_shipped) {
+                    $statement = $pdo->prepare("UPDATE tbl_fulfillment_shipment SET status = ?, arrival_date = CURDATE() WHERE shipment_id = ?");
+                    $statement->execute(array(SHIPMENT_STATUS_RECEIVED, $shipment_id));
+                } elseif($total_now_received > 0) {
+                    // Partial receipt - new status
+                    $statement = $pdo->prepare("UPDATE tbl_fulfillment_shipment SET status = ? WHERE shipment_id = ?");
+                    $statement->execute(array(SHIPMENT_STATUS_PARTIAL, $shipment_id));
+                } else {
+                    $statement = $pdo->prepare("UPDATE tbl_fulfillment_shipment SET status = ? WHERE shipment_id = ?");
+                    $statement->execute(array(SHIPMENT_STATUS_IN_TRANSIT, $shipment_id));
                 }
-            } else {
-                $statement = $pdo->prepare("UPDATE tbl_fulfillment_shipment SET status = 'in_transit' WHERE shipment_id = ?");
-                $statement->execute(array($shipment_id));
+                
+                $pdo->commit();
+                
+                if($inventory_updated) {
+                    $success_message = 'Shipment items received and inventory updated successfully!';
+                } else {
+                    $success_message = 'Shipment status updated.';
+                }
+                header('location: inventory-shipment-view.php?id='.$shipment_id);
+                exit;
+                
+            } catch(Exception $e) {
+                $pdo->rollBack();
+                $error_message = 'Error updating shipment: ' . $e->getMessage();
             }
-            
-            $pdo->commit();
-            $success_message = 'Shipment items updated successfully!';
-            header('location: inventory-shipment-view.php?id='.$shipment_id);
-            exit;
-            
-        } catch(Exception $e) {
-            $pdo->rollBack();
-            $error_message = 'Error updating shipment: ' . $e->getMessage();
         }
     }
 }
 
 // Handle status update
 if(isset($_POST['form_status'])) {
-    $new_status = $_POST['status'];
-    $statement = $pdo->prepare("UPDATE tbl_fulfillment_shipment SET status = ? WHERE shipment_id = ? AND seller_id = ?");
-    $statement->execute(array($new_status, $shipment_id, $seller_id));
-    
-    if($new_status == 'received' && !$shipment['arrival_date']) {
-        $statement = $pdo->prepare("UPDATE tbl_fulfillment_shipment SET arrival_date = CURDATE() WHERE shipment_id = ?");
-        $statement->execute(array($shipment_id));
+    // Validate CSRF token
+    if(!$csrf->validate_token()) {
+        $error_message = 'Invalid security token. Please refresh and try again.';
+    } else {
+        $allowed_statuses = [SHIPMENT_STATUS_PENDING, SHIPMENT_STATUS_IN_TRANSIT, SHIPMENT_STATUS_PARTIAL, SHIPMENT_STATUS_RECEIVED, SHIPMENT_STATUS_CANCELLED];
+        $new_status = $_POST['status'];
+        
+        if(!in_array($new_status, $allowed_statuses)) {
+            $error_message = 'Invalid status selected.';
+        } else {
+            try {
+                $statement = $pdo->prepare("UPDATE tbl_fulfillment_shipment SET status = ? WHERE shipment_id = ? AND seller_id = ?");
+                $statement->execute(array($new_status, $shipment_id, $seller_id));
+                
+                if($new_status == SHIPMENT_STATUS_RECEIVED && !$shipment['arrival_date']) {
+                    $statement = $pdo->prepare("UPDATE tbl_fulfillment_shipment SET arrival_date = CURDATE() WHERE shipment_id = ?");
+                    $statement->execute(array($shipment_id));
+                }
+                
+                $success_message = 'Status updated successfully!';
+                header('location: inventory-shipment-view.php?id='.$shipment_id);
+                exit;
+            } catch(Exception $e) {
+                $error_message = 'Error updating status: ' . $e->getMessage();
+            }
+        }
     }
-    
-    $success_message = 'Status updated successfully!';
-    header('location: inventory-shipment-view.php?id='.$shipment_id);
-    exit;
 }
+
+// Refresh shipment items after potential updates
+$statement = $pdo->prepare("SELECT 
+    tfsi.*,
+    tp.p_name,
+    tp.p_featured_photo,
+    tp.p_current_price
+FROM tbl_fulfillment_shipment_item tfsi
+JOIN tbl_product tp ON tfsi.product_id = tp.p_id
+WHERE tfsi.shipment_id = ?
+ORDER BY tp.p_name ASC");
+$statement->execute(array($shipment_id));
+$shipment_items = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+// Refresh shipment status
+$statement = $pdo->prepare("SELECT * FROM tbl_fulfillment_shipment WHERE shipment_id = ?");
+$statement->execute(array($shipment_id));
+$shipment = array_merge($shipment, $statement->fetch(PDO::FETCH_ASSOC));
 ?>
 
 <?php
-if($error_message != '') {
-    echo "<script>alert('".$error_message."')</script>";
-}
-if($success_message != '') {
-    echo "<script>alert('".$success_message."')</script>";
-}
+outputSafeAlert($error_message, 'error');
+outputSafeAlert($success_message, 'success');
 ?>
 
 <section class="content-header">
@@ -235,27 +297,7 @@ if($success_message != '') {
 								<tr>
 									<th width="200">Status</th>
 									<td>
-										<?php
-										$status_class = '';
-										$status_text = ucfirst(str_replace('_', ' ', $shipment['status']));
-										switch($shipment['status']) {
-											case 'pending':
-												$status_class = 'label label-warning';
-												break;
-											case 'in_transit':
-												$status_class = 'label label-info';
-												break;
-											case 'received':
-												$status_class = 'label label-success';
-												break;
-											case 'cancelled':
-												$status_class = 'label label-danger';
-												break;
-											default:
-												$status_class = 'label label-default';
-										}
-										?>
-										<span class="<?php echo $status_class; ?>" style="font-size:14px;"><?php echo $status_text; ?></span>
+										<span class="<?php echo getShipmentStatusClass($shipment['status']); ?>" style="font-size:14px;"><?php echo getShipmentStatusText($shipment['status']); ?></span>
 									</td>
 								</tr>
 								<tr>
@@ -282,9 +324,11 @@ if($success_message != '') {
 									<th>Update Status</th>
 									<td>
 										<form method="post" style="display:inline;">
+											<?php echo $csrf->get_token_field(); ?>
 											<select name="status" class="form-control" style="width:200px;display:inline-block;">
 												<option value="pending" <?php echo $shipment['status'] == 'pending' ? 'selected' : ''; ?>>Pending</option>
 												<option value="in_transit" <?php echo $shipment['status'] == 'in_transit' ? 'selected' : ''; ?>>In Transit</option>
+												<option value="partial_received" <?php echo $shipment['status'] == 'partial_received' ? 'selected' : ''; ?>>Partial Received</option>
 												<option value="received" <?php echo $shipment['status'] == 'received' ? 'selected' : ''; ?>>Received</option>
 												<option value="cancelled" <?php echo $shipment['status'] == 'cancelled' ? 'selected' : ''; ?>>Cancelled</option>
 											</select>
@@ -307,6 +351,7 @@ if($success_message != '') {
 					<h3 class="box-title">Shipment Items</h3>
 				</div>
 				<form method="post" action="">
+					<?php echo $csrf->get_token_field(); ?>
 					<div class="box-body table-responsive">
 						<table class="table table-bordered table-hover table-striped">
 							<thead>

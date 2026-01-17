@@ -3,49 +3,59 @@
 <?php
 $seller_id = $_SESSION['seller']['seller_id'];
 
-$error_message = '';
-$success_message = '';
-
-// Add social media metric
+// Add social media metric (with CSRF and validation)
 if (isset($_POST['form_add'])) {
-    $valid = 1;
-    
-    if (empty($_POST['platform'])) {
-        $valid = 0;
-        $error_message .= 'Platform is required.<br>';
-    }
-    if (empty($_POST['date'])) {
-        $valid = 0;
-        $error_message .= 'Date is required.<br>';
-    }
-    
-    if ($valid == 1) {
-        $statement = $pdo->prepare("
-            INSERT INTO tbl_social_media_metrics 
-            (seller_id, platform, followers, engagement, reach, impressions, clicks, date, source)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual')
-        ");
-        $statement->execute(array(
-            $seller_id,
-            $_POST['platform'],
-            isset($_POST['followers']) ? intval($_POST['followers']) : 0,
-            isset($_POST['engagement']) ? intval($_POST['engagement']) : 0,
-            isset($_POST['reach']) ? intval($_POST['reach']) : 0,
-            isset($_POST['impressions']) ? intval($_POST['impressions']) : 0,
-            isset($_POST['clicks']) ? intval($_POST['clicks']) : 0,
-            $_POST['date']
+    if (!$csrf->validate_token()) {
+        $error_message = 'Security validation failed. Please try again.';
+    } else {
+        $validator = validate($_POST);
+        $validator->required(array(
+            'platform' => 'Platform',
+            'date' => 'Date'
         ));
+        $validator->date(array('date' => 'Date'));
+        $validator->inArray('platform', getAllowedSocialPlatforms(), 'Platform');
         
-        $success_message = 'Social media metric added successfully!';
+        if ($validator->passes()) {
+            try {
+                $statement = $pdo->prepare("
+                    INSERT INTO tbl_social_media_metrics 
+                    (seller_id, platform, followers, engagement, reach, impressions, clicks, date, source)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'manual')
+                ");
+                $statement->execute(array(
+                    $seller_id,
+                    $_POST['platform'],
+                    isset($_POST['followers']) ? intval($_POST['followers']) : 0,
+                    isset($_POST['engagement']) ? intval($_POST['engagement']) : 0,
+                    isset($_POST['reach']) ? intval($_POST['reach']) : 0,
+                    isset($_POST['impressions']) ? intval($_POST['impressions']) : 0,
+                    isset($_POST['clicks']) ? intval($_POST['clicks']) : 0,
+                    $_POST['date']
+                ));
+                
+                $success_message = 'Social media metric added successfully!';
+            } catch (Exception $e) {
+                error_log('Social media metric error: ' . $e->getMessage());
+                $error_message = 'An error occurred. Please try again.';
+            }
+        } else {
+            $error_message = $validator->getErrorsHtml();
+        }
     }
 }
 
-// Delete metric
+// Delete metric (with nonce verification)
 if (isset($_GET['delete']) && isset($_GET['id'])) {
-    $statement = $pdo->prepare("DELETE FROM tbl_social_media_metrics WHERE metric_id = ? AND seller_id = ?");
-    $statement->execute(array($_GET['id'], $seller_id));
-    header('location: dashboard-social-media.php');
-    exit;
+    $metric_id = intval($_GET['id']);
+    if (!$csrf->verify_nonce_request('delete', $metric_id)) {
+        $error_message = 'Security validation failed. Please try again.';
+    } else {
+        $statement = $pdo->prepare("DELETE FROM tbl_social_media_metrics WHERE metric_id = ? AND seller_id = ?");
+        $statement->execute(array($metric_id, $seller_id));
+        header('location: dashboard-social-media.php');
+        exit;
+    }
 }
 
 // Get platform filter
@@ -67,10 +77,13 @@ $statement = $pdo->prepare("
 $statement->execute($params);
 $metrics = $statement->fetchAll(PDO::FETCH_ASSOC);
 
-// Get unique platforms
+// Get unique platforms for filter
 $statement = $pdo->prepare("SELECT DISTINCT platform FROM tbl_social_media_metrics WHERE seller_id = ?");
 $statement->execute(array($seller_id));
 $platforms = $statement->fetchAll(PDO::FETCH_COLUMN);
+
+// Get allowed platforms from constants
+$allowed_platforms = getAllowedSocialPlatforms();
 ?>
 
 <section class="content-header">
@@ -83,7 +96,7 @@ $platforms = $statement->fetchAll(PDO::FETCH_COLUMN);
     <?php endif; ?>
     
     <?php if($success_message != ''): ?>
-        <div class="alert alert-success"><?php echo $success_message; ?></div>
+        <div class="alert alert-success"><?php echo htmlspecialchars($success_message); ?></div>
     <?php endif; ?>
 
     <div class="row">
@@ -94,16 +107,16 @@ $platforms = $statement->fetchAll(PDO::FETCH_COLUMN);
                 </div>
                 <div class="box-body">
                     <form action="" method="POST">
+                        <?php echo $csrf->get_token_field(); ?>
                         <div class="row">
                             <div class="col-md-6">
                                 <div class="form-group">
                                     <label>Platform *</label>
                                     <select name="platform" class="form-control" required>
                                         <option value="">Select Platform</option>
-                                        <option value="Facebook">Facebook</option>
-                                        <option value="Instagram">Instagram</option>
-                                        <option value="Twitter">Twitter</option>
-                                        <option value="YouTube">YouTube</option>
+                                        <?php foreach ($allowed_platforms as $platform): ?>
+                                            <option value="<?php echo htmlspecialchars($platform); ?>"><?php echo htmlspecialchars($platform); ?></option>
+                                        <?php endforeach; ?>
                                     </select>
                                 </div>
                             </div>
@@ -119,25 +132,25 @@ $platforms = $statement->fetchAll(PDO::FETCH_COLUMN);
                             <div class="col-md-3">
                                 <div class="form-group">
                                     <label>Followers</label>
-                                    <input type="number" name="followers" class="form-control" value="0">
+                                    <input type="number" name="followers" class="form-control" value="0" min="0">
                                 </div>
                             </div>
                             <div class="col-md-3">
                                 <div class="form-group">
                                     <label>Engagement</label>
-                                    <input type="number" name="engagement" class="form-control" value="0">
+                                    <input type="number" name="engagement" class="form-control" value="0" min="0">
                                 </div>
                             </div>
                             <div class="col-md-3">
                                 <div class="form-group">
                                     <label>Reach</label>
-                                    <input type="number" name="reach" class="form-control" value="0">
+                                    <input type="number" name="reach" class="form-control" value="0" min="0">
                                 </div>
                             </div>
                             <div class="col-md-3">
                                 <div class="form-group">
                                     <label>Impressions</label>
-                                    <input type="number" name="impressions" class="form-control" value="0">
+                                    <input type="number" name="impressions" class="form-control" value="0" min="0">
                                 </div>
                             </div>
                         </div>
@@ -146,7 +159,7 @@ $platforms = $statement->fetchAll(PDO::FETCH_COLUMN);
                             <div class="col-md-3">
                                 <div class="form-group">
                                     <label>Clicks</label>
-                                    <input type="number" name="clicks" class="form-control" value="0">
+                                    <input type="number" name="clicks" class="form-control" value="0" min="0">
                                 </div>
                             </div>
                         </div>
@@ -200,11 +213,11 @@ $platforms = $statement->fetchAll(PDO::FETCH_COLUMN);
                                         <td><?php echo number_format($metric['clicks']); ?></td>
                                         <td>
                                             <span class="label label-<?php echo $metric['source'] == 'api' ? 'success' : 'info'; ?>">
-                                                <?php echo ucfirst($metric['source']); ?>
+                                                <?php echo ucfirst(htmlspecialchars($metric['source'])); ?>
                                             </span>
                                         </td>
                                         <td>
-                                            <a href="?delete=1&id=<?php echo $metric['metric_id']; ?>" class="btn btn-xs btn-danger" onclick="return confirm('Are you sure?');">Delete</a>
+                                            <a href="<?php echo $csrf->nonce_url('?delete=1&id=' . $metric['metric_id'], 'delete', $metric['metric_id']); ?>" class="btn btn-xs btn-danger" onclick="return confirm('Are you sure you want to delete this entry?');">Delete</a>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
@@ -220,4 +233,3 @@ $platforms = $statement->fetchAll(PDO::FETCH_COLUMN);
 </section>
 
 <?php require_once('footer.php'); ?>
-

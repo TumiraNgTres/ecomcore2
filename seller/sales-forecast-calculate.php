@@ -6,14 +6,27 @@
  * 
  * Usage: php sales-forecast-calculate.php
  * Or via cron: 0 0 1 * * cd /path/to/seller && php sales-forecast-calculate.php
+ * Or via web with token: sales-forecast-calculate.php?token=YOUR_SECRET_TOKEN
  */
 
 ob_start();
+
+// Security: Restrict execution to CLI or authenticated web requests
+$is_cli = php_sapi_name() === 'cli';
+$secret_token = getenv('CRON_SECRET_TOKEN') ?: 'change_this_secret_token_in_production';
+
+if (!$is_cli) {
+    // Web request - require secret token
+    $provided_token = isset($_GET['token']) ? $_GET['token'] : '';
+    if (!hash_equals($secret_token, $provided_token)) {
+        http_response_code(403);
+        die('Forbidden: This script requires CLI execution or valid authentication token.');
+    }
+}
+
 session_start();
 include("inc/config.php");
-
-// This script can run without authentication for cron jobs
-// But you may want to add authentication for security
+include("inc/inventory-constants.php");
 
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 
