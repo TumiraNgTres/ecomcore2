@@ -46,5 +46,38 @@ if( !isset($_REQUEST['id']) || !isset($_REQUEST['task']) ) {
 		}
 	}
 
+	// Send notifications when order is cancelled
+	if($_REQUEST['task'] == 'Cancelled') {
+		try {
+			include_once('inc/NotificationManager.php');
+			$notificationManager = new NotificationManager($pdo);
+			
+			// Notify customer about cancellation
+			$notificationManager->notifyOrderCancelled($payment['customer_id'], $payment_id, 'admin');
+			
+			// Get order items and notify sellers
+			$statement = $pdo->prepare("SELECT o.*, p.seller_id, p.p_name 
+			                           FROM tbl_order o 
+			                           LEFT JOIN tbl_product p ON o.product_id = p.p_id 
+			                           WHERE o.payment_id = ?");
+			$statement->execute(array($payment_id));
+			$order_items = $statement->fetchAll(PDO::FETCH_ASSOC);
+			
+			$notifiedSellers = [];
+			foreach ($order_items as $item) {
+				if($item['seller_id'] && !in_array($item['seller_id'], $notifiedSellers)) {
+					$notificationManager->notifySellerOrderCancelled(
+						$item['seller_id'],
+						$payment_id,
+						$item['product_name']
+					);
+					$notifiedSellers[] = $item['seller_id'];
+				}
+			}
+		} catch (Exception $e) {
+			error_log('Notification Error: ' . $e->getMessage());
+		}
+	}
+
 	header('location: order.php');
 ?>

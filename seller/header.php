@@ -179,6 +179,29 @@ if(!isset($_SESSION['seller'])) {
 
 				<div class="navbar-custom-menu">
 					<ul class="nav navbar-nav">
+						<!-- Notification Bell -->
+						<li class="dropdown notifications-menu" id="notificationDropdown">
+							<a href="#" class="dropdown-toggle" data-toggle="dropdown" aria-expanded="false">
+								<i class="fa fa-bell"></i>
+								<span class="label label-danger notification-badge" id="notificationBadge" style="display:none;">0</span>
+							</a>
+							<ul class="dropdown-menu notification-dropdown">
+								<li class="header">
+									<span>Notifications</span>
+									<a href="#" id="markAllReadBtn" class="pull-right" style="font-size:12px;">Mark all as read</a>
+								</li>
+								<li>
+									<ul class="menu notification-list" id="notificationList">
+										<li class="notification-empty">
+											<a href="#">No notifications</a>
+										</li>
+									</ul>
+								</li>
+							</ul>
+						</li>
+						<!-- Spacer -->
+						<li style="width: 15px;"></li>
+						<!-- User Profile Dropdown -->
 						<li class="dropdown user user-menu">
 							<a href="#" class="dropdown-toggle" data-toggle="dropdown">
 								<img src="../assets/uploads/<?php echo !empty($_SESSION['seller']['seller_photo']) ? $_SESSION['seller']['seller_photo'] : 'default-avatar.png'; ?>" class="user-image" alt="User Image">

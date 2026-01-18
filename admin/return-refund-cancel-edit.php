@@ -6,6 +6,7 @@
  */
 require_once('header.php'); 
 require_once('inc/ReturnRefundCancelManager.php');
+require_once('inc/NotificationManager.php');
 
 $manager = new ReturnRefundCancelManager($pdo);
 
@@ -28,6 +29,9 @@ if(!$request) {
 
 // Parse evidence files
 $evidence_files = $manager->parseEvidence($request['evidence']);
+
+// Store old status for notification comparison
+$old_status = $request['request_status'];
 
 // Handle form submission
 if(isset($_POST['form1'])) {
@@ -74,9 +78,11 @@ if(isset($_POST['form1'])) {
             $evidence_files = array_values($evidence_files);
         }
         
+        $new_status = $_POST['request_status'];
+        
         // Prepare update data
         $updateData = [
-            'request_status' => $_POST['request_status'],
+            'request_status' => $new_status,
             'request_solution' => $_POST['request_solution'] ?? $request['request_solution'],
             'forward_logistic' => $_POST['forward_logistic'] ?? null,
             'return_logistic' => $_POST['return_logistic'] ?? null,
@@ -91,6 +97,71 @@ if(isset($_POST['form1'])) {
         }
         
         if($manager->updateRequest($request_id, $updateData)) {
+            // Send notifications if status changed
+            if($old_status !== $new_status) {
+                $notificationManager = new NotificationManager($pdo);
+                $customer_id = $request['customer_id'];
+                $seller_id = $request['seller_id'];
+                $request_type = $request['request_type'];
+                $payment_id = $request['payment_id'];
+                $product_name = $request['product_name'] ?? $request['product_display_name'] ?? 'Product';
+                $customer_name = $request['customer_name'] ?? $request['customer_display_name'] ?? 'Customer';
+
+                // Get status-specific messages for customer
+                $statusMessages = [
+                    'Under Review' => "Your $request_type request for order #$payment_id is now under review by the admin.",
+                    'Returning' => "Your $request_type request for order #$payment_id has been approved. Please return the item(s) as instructed.",
+                    'Refunded' => "Great news! Your $request_type request for order #$payment_id has been processed. Your refund is on the way.",
+                    'Disputed' => "There is a dispute regarding your $request_type request for order #$payment_id. An admin is reviewing the case.",
+                    'Rejected/Cancelled' => "Your $request_type request for order #$payment_id has been rejected by admin. Please contact support if you have questions."
+                ];
+
+                $statusTitles = [
+                    'Under Review' => 'Request Under Review',
+                    'Returning' => 'Return Approved - Ship Item',
+                    'Refunded' => 'Refund Processed!',
+                    'Disputed' => 'Request Disputed',
+                    'Rejected/Cancelled' => 'Request Rejected'
+                ];
+
+                $notificationType = 'request_approved';
+                if(in_array($new_status, ['Rejected/Cancelled', 'Disputed'])) {
+                    $notificationType = 'request_rejected';
+                }
+
+                // Notify customer about status change
+                $notificationManager->createNotification(
+                    'customer',
+                    $customer_id,
+                    $notificationType,
+                    $statusTitles[$new_status] ?? "Request Status: $new_status",
+                    $statusMessages[$new_status] ?? "Your $request_type request status has been updated to: $new_status",
+                    "customer-order.php?type=return_refund",
+                    $request_id
+                );
+
+                // Notify seller about admin's status change
+                if($seller_id) {
+                    $sellerMessages = [
+                        'Under Review' => "Admin has set request #$request_id for order #$payment_id to 'Under Review'.",
+                        'Returning' => "Admin approved the return for request #$request_id (order #$payment_id). Customer will ship the item back.",
+                        'Refunded' => "Admin processed refund for request #$request_id (order #$payment_id).",
+                        'Disputed' => "Admin flagged request #$request_id (order #$payment_id) as disputed. Please review.",
+                        'Rejected/Cancelled' => "Admin rejected request #$request_id (order #$payment_id)."
+                    ];
+                    
+                    $notificationManager->createNotification(
+                        'seller',
+                        $seller_id,
+                        'cancel_request',
+                        "Admin Updated Request #$request_id",
+                        $sellerMessages[$new_status] ?? "Admin updated $request_type request #$request_id to: $new_status",
+                        "return-refund-cancel.php",
+                        $request_id
+                    );
+                }
+            }
+            
             $success_message = 'Request updated successfully!';
             // Refresh data
             $request = $manager->getRequestById($request_id);

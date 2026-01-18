@@ -41,5 +41,27 @@ if($task == 'Completed') {
     $statement->execute(array($id));
 }
 
+// Notify customer about shipping status update
+try {
+    include_once('../admin/inc/NotificationManager.php');
+    $notificationManager = new NotificationManager($pdo);
+    
+    // Get customer ID and payment_id for this order
+    $stmt = $pdo->prepare("SELECT customer_id, payment_id FROM tbl_payment WHERE id = ?");
+    $stmt->execute([$id]);
+    $payment = $stmt->fetch(PDO::FETCH_ASSOC);
+    
+    if($payment) {
+        $statusLabel = ($task == 'Completed') ? 'Shipped' : $task;
+        $notificationManager->notifyOrderStatusUpdate(
+            $payment['customer_id'],
+            $payment['payment_id'],
+            $statusLabel
+        );
+    }
+} catch (Exception $e) {
+    error_log('Notification Error: ' . $e->getMessage());
+}
+
 header('location: order.php');
 ?>

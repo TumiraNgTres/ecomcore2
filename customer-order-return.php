@@ -10,6 +10,7 @@ session_start();
 require_once('admin/inc/config.php');
 require_once('admin/inc/functions.php');
 require_once('admin/inc/CSRF_Protect.php');
+require_once('admin/inc/NotificationManager.php');
 $csrf = new CSRF_Protect();
 
 // Constants
@@ -94,7 +95,7 @@ if($days_since_delivery > RETURN_WINDOW_DAYS) {
 }
 
 // Get order items for this seller
-$statement = $pdo->prepare("SELECT tor.*, tpr.seller_id
+$statement = $pdo->prepare("SELECT tor.*, tpr.seller_id, tpr.p_name
     FROM tbl_order tor
     JOIN tbl_product tpr ON tor.product_id = tpr.p_id
     WHERE tor.payment_id=?");
@@ -197,6 +198,9 @@ $insert = $pdo->prepare("INSERT INTO tbl_return_refund_cancel (
         forward_logistic, return_logistic, return_tracking_number, evidence, notes
     ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
 
+$first_request_id = null;
+$product_names = array();
+
 foreach ($seller_items as $item) {
     $insert->execute(array(
         'Return/Refund',
@@ -214,7 +218,47 @@ foreach ($seller_items as $item) {
         $evidence_json,
         null
     ));
+    
+    if($first_request_id === null) {
+        $first_request_id = $pdo->lastInsertId();
+    }
+    
+    $product_names[] = $item['product_name'] ?? $item['p_name'] ?? 'Product';
 }
+
+// Send notifications to customer, seller and admin
+$notificationManager = new NotificationManager($pdo);
+$customer_id = $_SESSION['customer']['cust_id'];
+$customer_name = $_SESSION['customer']['cust_name'] ?? 'Customer';
+$product_list = implode(', ', array_slice($product_names, 0, 3));
+if(count($product_names) > 3) {
+    $product_list .= ' and ' . (count($product_names) - 3) . ' more';
+}
+
+// Notify customer (confirmation of their request)
+$notificationManager->createNotification(
+    'customer',
+    $customer_id,
+    'return_request',
+    'Return/Refund Request Submitted',
+    "Your return/refund request for order #$payment_id has been submitted. Reason: $reason. The seller will review your request within 7 days.",
+    "customer-order.php?type=return_refund",
+    $first_request_id
+);
+
+// Notify seller about the return/refund request
+$notificationManager->notifySellerReturnRequest($seller_id, $first_request_id, 'return', $payment_id);
+
+// Notify admin about the return/refund request
+$notificationManager->createNotification(
+    'admin',
+    1,
+    'return_request',
+    'New Return/Refund Request',
+    "Customer $customer_name has requested a return/refund for order #$payment_id ($product_list). Reason: $reason. Solution requested: $solution.",
+    "return-refund-cancel.php?id=$first_request_id",
+    $first_request_id
+);
 
 $_SESSION['order_flash_success'] = 'Return/refund request submitted successfully! The seller will review your request within 7 days.';
 header('location: '.BASE_URL.'customer-order.php?type=return_refund');

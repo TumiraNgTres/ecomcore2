@@ -70,6 +70,16 @@ if(isset($_POST['form1'])) {
         $statement = $pdo->prepare("INSERT INTO tbl_seller (seller_name, seller_email, seller_password, seller_phone, seller_status) VALUES (?, ?, ?, ?, ?)");
         $statement->execute(array($seller_name, $seller_email, $seller_password, $seller_phone, 0));
         
+        // Notify admin about new seller registration
+        try {
+            include_once('../admin/inc/NotificationManager.php');
+            $notificationManager = new NotificationManager($pdo);
+            $newSellerId = $pdo->lastInsertId();
+            $notificationManager->notifyAdminNewSeller($seller_name, $newSellerId);
+        } catch (Exception $e) {
+            error_log('Notification Error: ' . $e->getMessage());
+        }
+        
         $success_message = 'Registration successful! Your account is pending approval. You will be notified once approved.';
     }
 }

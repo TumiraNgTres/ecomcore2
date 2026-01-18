@@ -594,21 +594,49 @@ if(isset($_SESSION['order_flash_error'])) {
 
                                                 <!-- Cancellation Modal -->
                                                 <div id="cancelModal-<?php echo $order['id'].'-'.$sellerKey; ?>" class="modal fade" role="dialog">
-                                                    <div class="modal-dialog">
+                                                    <div class="modal-dialog modal-lg">
                                                         <div class="modal-content">
                                                             <div class="modal-header">
                                                                 <button type="button" class="close" data-dismiss="modal">&times;</button>
                                                                 <h4 class="modal-title">Request Cancellation</h4>
                                                             </div>
                                                             <div class="modal-body">
-                                                                <form method="post" action="customer-order-cancel.php">
+                                                                <form method="post" action="customer-order-cancel.php" enctype="multipart/form-data">
                                                                     <?php $csrf->echoInputField(); ?>
                                                                     <input type="hidden" name="payment_id" value="<?php echo $paymentId; ?>">
                                                                     <input type="hidden" name="seller_id" value="<?php echo $group['seller_key']; ?>">
+                                                                    
                                                                     <div class="form-group">
-                                                                        <label>Reason</label>
-                                                                        <textarea name="reason" class="form-control" rows="4" required></textarea>
+                                                                        <label>Reason for Cancellation <span class="text-danger">*</span></label>
+                                                                        <select name="reason" class="form-control" required>
+                                                                            <option value="">-- Select Reason --</option>
+                                                                            <option value="Changed my mind">Changed my mind</option>
+                                                                            <option value="Found a better price elsewhere">Found a better price elsewhere</option>
+                                                                            <option value="Ordered by mistake">Ordered by mistake</option>
+                                                                            <option value="Delivery time too long">Delivery time too long</option>
+                                                                            <option value="Duplicate order">Duplicate order</option>
+                                                                            <option value="Payment issue">Payment issue</option>
+                                                                            <option value="Wrong address/contact info">Wrong address/contact info</option>
+                                                                            <option value="Product no longer needed">Product no longer needed</option>
+                                                                            <option value="Other">Other</option>
+                                                                        </select>
                                                                     </div>
+                                                                    
+                                                                    <div class="form-group">
+                                                                        <label>Additional Details</label>
+                                                                        <textarea name="reason_details" class="form-control" rows="3" placeholder="Please provide more details about your cancellation request (optional)..."></textarea>
+                                                                    </div>
+                                                                    
+                                                                    <div class="form-group">
+                                                                        <label>Evidence Photo (optional)</label>
+                                                                        <input type="file" name="evidence" class="form-control" accept="image/*">
+                                                                        <small class="text-muted">Upload a photo if relevant to your cancellation reason. Max 5MB.</small>
+                                                                    </div>
+                                                                    
+                                                                    <div class="alert alert-warning">
+                                                                        <strong>Note:</strong> Cancellation requests are subject to seller review. If approved, your order will be cancelled and any payment will be refunded.
+                                                                    </div>
+                                                                    
                                                                     <button type="submit" class="btn btn-danger">Submit Request</button>
                                                                 </form>
                                                             </div>

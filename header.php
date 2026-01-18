@@ -372,16 +372,42 @@ foreach ($result as $row) {
 					} else {
 						echo '0.00';
 					}
-					?>)</a></li>
+				?>)</a></li>
 				</ul>
 			</div>
 			<div class="col-md-3 search-area">
-				<form class="navbar-form navbar-left" role="search" action="search-result.php" method="get">
+				<div style="display: flex; align-items: center; justify-content: flex-end;">
+				<form class="navbar-form navbar-left" role="search" action="search-result.php" method="get" style="margin: 0;">
 					<div class="form-group">
 						<input type="text" class="form-control search-top" placeholder="<?php echo LANG_VALUE_2; ?>" name="search_text">
 					</div>
 					<button type="submit" class="btn btn-danger"><?php echo LANG_VALUE_3; ?></button>
 				</form>
+				<?php if(isset($_SESSION['customer'])): ?>
+				<!-- Notification Bell - Customer (right of search) -->
+				<div class="customer-notification-wrapper" style="margin-left: 15px;">
+					<div class="dropdown" id="customerNotificationDropdown">
+						<a href="#" class="dropdown-toggle notification-bell-customer" data-toggle="dropdown" aria-expanded="false" style="color: #333; font-size: 20px; position: relative;">
+							<i class="fa fa-bell"></i>
+							<span class="notification-badge-customer" id="customerNotificationBadge" style="display:none;">0</span>
+						</a>
+						<ul class="dropdown-menu dropdown-menu-right notification-dropdown-customer" style="width: 320px; padding: 0;">
+							<li class="dropdown-header" style="padding: 10px 15px; background: #f7f7f7; border-bottom: 1px solid #ddd; font-weight: bold; display: flex; justify-content: space-between; align-items: center;">
+								<span>Notifications</span>
+								<a href="#" id="customerMarkAllReadBtn" style="font-size: 12px; color: #e74c3c;">Mark all as read</a>
+							</li>
+							<li>
+								<ul class="notification-list-customer" id="customerNotificationList" style="max-height: 300px; overflow-y: auto; padding: 0; margin: 0; list-style: none;">
+									<li class="notification-empty-customer">
+										<a href="#" style="display: block; padding: 15px; text-align: center; color: #999; font-style: italic;">No notifications</a>
+									</li>
+								</ul>
+							</li>
+						</ul>
+					</div>
+				</div>
+				<?php endif; ?>
+				</div>
 			</div>
 		</div>
 	</div>

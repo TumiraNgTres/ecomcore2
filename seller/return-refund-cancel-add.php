@@ -1,7 +1,9 @@
 <?php require_once('header.php'); ?>
 
 <?php
+include("../admin/inc/NotificationManager.php");
 $seller_id = $_SESSION['seller']['seller_id'];
+$seller_name = $_SESSION['seller']['seller_name'] ?? 'Seller';
 
 $error_message = '';
 $success_message = '';
@@ -40,8 +42,8 @@ if(isset($_POST['form1'])) {
     }
 
     if($valid == 1) {
-        // Verify the order belongs to this seller
-        $statement = $pdo->prepare("SELECT tp.*, tor.product_id
+        // Verify the order belongs to this seller and get product name
+        $statement = $pdo->prepare("SELECT tp.*, tor.product_id, tor.product_name, tpr.p_name
                                    FROM tbl_payment tp
                                    JOIN tbl_order tor ON tp.payment_id = tor.payment_id
                                    JOIN tbl_product tpr ON tor.product_id = tpr.p_id
@@ -106,6 +108,38 @@ if(isset($_POST['form1'])) {
                 $evidence_json,
                 isset($_POST['notes']) ? $_POST['notes'] : null
             ));
+
+            $request_id = $pdo->lastInsertId();
+            $request_type = $_POST['request_type'];
+            $payment_id = $_POST['payment_id'];
+            $product_name = $order_data['product_name'] ?? $order_data['p_name'] ?? 'Product';
+            $customer_id = $order_data['customer_id'];
+            $customer_name = $order_data['customer_name'] ?? 'Customer';
+
+            // Send notifications
+            $notificationManager = new NotificationManager($pdo);
+
+            // Notify customer about the request created by seller
+            $notificationManager->createNotification(
+                'customer',
+                $customer_id,
+                'cancel_request',
+                "$request_type Request Created",
+                "The seller has created a $request_type request for your order #$payment_id ($product_name). Please check your orders for more details.",
+                "customer-order.php?type=return_refund",
+                $request_id
+            );
+
+            // Notify admin about the seller-initiated request
+            $notificationManager->createNotification(
+                'admin',
+                1,
+                'cancel_request',
+                "Seller Created $request_type Request",
+                "Seller $seller_name created a $request_type request for order #$payment_id. Customer: $customer_name. Product: $product_name.",
+                "return-refund-cancel.php?id=$request_id",
+                $request_id
+            );
 
             $success_message = 'Return/Refund/Cancel request created successfully!';
             header('location: return-refund-cancel.php');

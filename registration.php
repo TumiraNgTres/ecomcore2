@@ -163,6 +163,20 @@ if (isset($_POST['form1'])) {
                                         0
                                     ));
             $insert_ok = true;
+            
+            // Notify admin about new customer registration
+            try {
+                include_once('admin/inc/NotificationManager.php');
+                $notificationManager = new NotificationManager($pdo);
+                $newCustomerId = $pdo->lastInsertId();
+                $notificationManager->notifyAdminNewUser(
+                    strip_tags($_POST['cust_name']),
+                    $newCustomerId
+                );
+            } catch (Exception $e) {
+                error_log('Notification Error: ' . $e->getMessage());
+            }
+            
         } catch (PDOException $e) {
             error_log('Registration DB Error: ' . $e->getMessage());
             $error_message .= 'Registration failed due to a server error. Please try again later.<br>';

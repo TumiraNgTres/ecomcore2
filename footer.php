@@ -241,6 +241,210 @@ foreach ($result as $row) {
         }
     }
 </script>
+
+<!-- Customer Notification System Styles -->
+<?php if(isset($_SESSION['customer'])): ?>
+<style>
+/* Customer Notification Bell */
+.notification-bell-customer {
+	position: relative;
+	display: inline-block;
+}
+.notification-badge-customer {
+	position: absolute;
+	top: -8px;
+	right: -8px;
+	background: #e74c3c;
+	color: white;
+	font-size: 10px;
+	padding: 2px 5px;
+	min-width: 16px;
+	text-align: center;
+	border-radius: 10px;
+	animation: customerPulse 2s infinite;
+}
+@keyframes customerPulse {
+	0% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0.7); }
+	70% { box-shadow: 0 0 0 6px rgba(231, 76, 60, 0); }
+	100% { box-shadow: 0 0 0 0 rgba(231, 76, 60, 0); }
+}
+/* Customer Notification Dropdown */
+.notification-dropdown-customer {
+	border-radius: 4px;
+	box-shadow: 0 5px 15px rgba(0,0,0,0.15);
+}
+.notification-list-customer > li {
+	border-bottom: 1px solid #f0f0f0;
+}
+.notification-list-customer > li:last-child {
+	border-bottom: none;
+}
+.notification-list-customer > li > a {
+	display: flex;
+	padding: 10px 15px;
+	color: #333;
+	text-decoration: none;
+	transition: background 0.2s;
+}
+.notification-list-customer > li > a:hover {
+	background: #f8f9fa;
+}
+.notification-list-customer > li.unread > a {
+	background: #fff3f3;
+}
+.notification-list-customer .notif-icon {
+	width: 36px;
+	height: 36px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: #f0f0f0;
+	border-radius: 50%;
+	margin-right: 12px;
+	flex-shrink: 0;
+}
+.notification-list-customer .notif-icon i {
+	font-size: 16px;
+}
+.notification-list-customer .notif-content {
+	flex: 1;
+	min-width: 0;
+}
+.notification-list-customer .notif-title {
+	font-weight: 600;
+	font-size: 13px;
+	margin-bottom: 2px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.notification-list-customer .notif-message {
+	font-size: 12px;
+	color: #666;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.notification-list-customer .notif-time {
+	font-size: 11px;
+	color: #999;
+	margin-top: 3px;
+}
+</style>
+
+<!-- Customer Notification System JavaScript -->
+<script>
+$(document).ready(function() {
+	// Notification polling interval (30 seconds)
+	var POLL_INTERVAL = 30000;
+	var notificationPolling;
+	
+	// Fetch notifications
+	function fetchCustomerNotifications() {
+		$.ajax({
+			url: 'notification-fetch.php',
+			type: 'GET',
+			dataType: 'json',
+			success: function(response) {
+				if (response.success) {
+					updateCustomerNotificationUI(response.notifications, response.unread_count);
+				}
+			},
+			error: function() {
+				console.log('Failed to fetch customer notifications');
+			}
+		});
+	}
+	
+	// Update notification UI
+	function updateCustomerNotificationUI(notifications, unreadCount) {
+		var $badge = $('#customerNotificationBadge');
+		var $list = $('#customerNotificationList');
+		
+		// Update badge
+		if (unreadCount > 0) {
+			$badge.text(unreadCount > 99 ? '99+' : unreadCount).show();
+		} else {
+			$badge.hide();
+		}
+		
+		// Update list
+		$list.empty();
+		
+		if (notifications.length === 0) {
+			$list.append('<li class="notification-empty-customer"><a href="#" style="display: block; padding: 15px; text-align: center; color: #999; font-style: italic;">No notifications</a></li>');
+		} else {
+			notifications.forEach(function(notif) {
+				var unreadClass = !notif.is_read ? 'unread' : '';
+				var html = '<li class="' + unreadClass + '" data-id="' + notif.id + '">' +
+					'<a href="' + (notif.link || '#') + '">' +
+						'<div class="notif-icon"><i class="fa ' + notif.icon + '"></i></div>' +
+						'<div class="notif-content">' +
+							'<div class="notif-title">' + notif.title + '</div>' +
+							'<div class="notif-message">' + notif.message + '</div>' +
+							'<div class="notif-time"><i class="fa fa-clock-o"></i> ' + notif.time_ago + '</div>' +
+						'</div>' +
+					'</a>' +
+				'</li>';
+				$list.append(html);
+			});
+		}
+	}
+	
+	// Mark notification as read when clicked
+	$(document).on('click', '.notification-list-customer > li:not(.notification-empty-customer) > a', function(e) {
+		var $li = $(this).parent();
+		var notifId = $li.data('id');
+		
+		if ($li.hasClass('unread')) {
+			$.ajax({
+				url: 'notification-mark-read.php',
+				type: 'POST',
+				data: { notification_id: notifId, action: 'mark_read' },
+				dataType: 'json',
+				success: function(response) {
+					if (response.success) {
+						$li.removeClass('unread');
+						var currentCount = parseInt($('#customerNotificationBadge').text()) || 0;
+						if (currentCount > 1) {
+							$('#customerNotificationBadge').text(currentCount - 1);
+						} else {
+							$('#customerNotificationBadge').hide();
+						}
+					}
+				}
+			});
+		}
+	});
+	
+	// Mark all as read
+	$('#customerMarkAllReadBtn').on('click', function(e) {
+		e.preventDefault();
+		e.stopPropagation();
+		
+		$.ajax({
+			url: 'notification-mark-read.php',
+			type: 'POST',
+			data: { action: 'mark_all_read' },
+			dataType: 'json',
+			success: function(response) {
+				if (response.success) {
+					$('.notification-list-customer > li').removeClass('unread');
+					$('#customerNotificationBadge').hide();
+				}
+			}
+		});
+	});
+	
+	// Initial fetch
+	fetchCustomerNotifications();
+	
+	// Start polling
+	notificationPolling = setInterval(fetchCustomerNotifications, POLL_INTERVAL);
+});
+</script>
+<?php endif; ?>
+
 <?php echo $before_body; ?>
 </body>
 </html>

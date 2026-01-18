@@ -1,7 +1,9 @@
 <?php require_once('header.php'); ?>
 
 <?php
+include("../admin/inc/NotificationManager.php");
 $seller_id = $_SESSION['seller']['seller_id'];
+$seller_name = $_SESSION['seller']['seller_name'] ?? 'Seller';
 
 $error_message = '';
 $success_message = '';
@@ -38,6 +40,8 @@ if($request['evidence']) {
         $evidence_files = array();
     }
 }
+
+$old_status = $request['request_status'];
 
 if(isset($_POST['form1'])) {
     $valid = 1;
@@ -90,6 +94,8 @@ if(isset($_POST['form1'])) {
             $priority_due_date = date('Y-m-d H:i:s', strtotime('+' . $_POST['priority_days'] . ' days'));
         }
 
+        $new_status = $_POST['request_status'];
+
         // Update database
         $statement = $pdo->prepare("UPDATE tbl_return_refund_cancel SET
             request_status = ?,
@@ -103,7 +109,7 @@ if(isset($_POST['form1'])) {
             WHERE request_id = ? AND seller_id = ?");
 
         $statement->execute(array(
-            $_POST['request_status'],
+            $new_status,
             isset($_POST['request_solution']) ? $_POST['request_solution'] : $request['request_solution'],
             $priority_due_date,
             isset($_POST['forward_logistic']) ? $_POST['forward_logistic'] : $request['forward_logistic'],
@@ -114,6 +120,59 @@ if(isset($_POST['form1'])) {
             $request_id,
             $seller_id
         ));
+
+        // Send notifications if status changed
+        if($old_status !== $new_status) {
+            $notificationManager = new NotificationManager($pdo);
+            $customer_id = $request['customer_id'];
+            $request_type = $request['request_type'];
+            $payment_id = $request['payment_id'];
+            $product_name = $request['product_name'] ?? 'Product';
+
+            // Get status-specific messages for customer
+            $statusMessages = [
+                'Under Review' => "Your $request_type request for order #$payment_id is now under review.",
+                'Returning' => "Your $request_type request for order #$payment_id has been approved. Please return the item(s) as instructed.",
+                'Refunded' => "Great news! Your $request_type request for order #$payment_id has been processed. Your refund is on the way.",
+                'Disputed' => "There is a dispute regarding your $request_type request for order #$payment_id. Please check for seller messages.",
+                'Rejected/Cancelled' => "Your $request_type request for order #$payment_id has been rejected. Please contact support if you have questions."
+            ];
+
+            $statusTitles = [
+                'Under Review' => 'Request Under Review',
+                'Returning' => 'Return Approved - Ship Item',
+                'Refunded' => 'Refund Processed!',
+                'Disputed' => 'Request Disputed',
+                'Rejected/Cancelled' => 'Request Rejected'
+            ];
+
+            $notificationType = 'request_approved';
+            if(in_array($new_status, ['Rejected/Cancelled', 'Disputed'])) {
+                $notificationType = 'request_rejected';
+            }
+
+            // Notify customer about status change
+            $notificationManager->createNotification(
+                'customer',
+                $customer_id,
+                $notificationType,
+                $statusTitles[$new_status] ?? "Request Status: $new_status",
+                $statusMessages[$new_status] ?? "Your $request_type request status has been updated to: $new_status",
+                "customer-order.php?type=return_refund",
+                $request_id
+            );
+
+            // Notify admin about seller's status change
+            $notificationManager->createNotification(
+                'admin',
+                1,
+                'cancel_request',
+                "$request_type Status Updated",
+                "Seller $seller_name updated $request_type request #$request_id for order #$payment_id from '$old_status' to '$new_status'.",
+                "return-refund-cancel.php?id=$request_id",
+                $request_id
+            );
+        }
 
         $success_message = 'Request updated successfully!';
         header('location: return-refund-cancel.php');

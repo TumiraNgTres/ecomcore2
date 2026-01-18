@@ -174,6 +174,50 @@ if (!isset($_POST["txn_id"]) && !isset($_POST["txn_type"])){
 
     }
 
+    // Send notifications for new orders
+    try {
+        include_once("../../admin/inc/NotificationManager.php");
+        $notificationManager = new NotificationManager($pdo);
+        
+        // Get unique sellers from the ordered products
+        $notifiedSellers = [];
+        for($i=1;$i<=count($arr_cart_p_id);$i++) {
+            // Get product seller
+            $stmt = $pdo->prepare("SELECT p.seller_id, s.seller_name FROM tbl_product p 
+                                   LEFT JOIN tbl_seller s ON p.seller_id = s.seller_id 
+                                   WHERE p.p_id = ?");
+            $stmt->execute([$arr_cart_p_id[$i]]);
+            $product = $stmt->fetch(PDO::FETCH_ASSOC);
+            
+            if($product && $product['seller_id'] && !in_array($product['seller_id'], $notifiedSellers)) {
+                $notificationManager->notifySellerNewOrder(
+                    $product['seller_id'],
+                    $item_number,
+                    $arr_cart_p_name[$i],
+                    $arr_cart_p_qty[$i]
+                );
+                $notifiedSellers[] = $product['seller_id'];
+            }
+        }
+        
+        // Notify admin for high-value orders (≥5000)
+        $orderTotal = floatval($item_amount);
+        $notificationManager->notifyAdminHighValueOrder(
+            $item_number,
+            $orderTotal,
+            $_SESSION['customer']['cust_name']
+        );
+        
+        // Notify customer about order confirmation
+        $notificationManager->notifyOrderConfirmation(
+            $_SESSION['customer']['cust_id'],
+            $item_number,
+            $orderTotal
+        );
+    } catch (Exception $e) {
+        error_log('Notification Error: ' . $e->getMessage());
+    }
+
 	// PayPal URL - use sandbox for testing
 	$paypal_url = 'https://www.sandbox.paypal.com/cgi-bin/webscr';
 	// For live: $paypal_url = 'https://www.paypal.com/cgi-bin/webscr';

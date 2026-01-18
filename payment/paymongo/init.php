@@ -105,6 +105,50 @@ if( !isset($_REQUEST['msg']) ) {
         $statement->execute(array($final_quantity,$arr_cart_p_id[$i]));
     }
 
+    // Send notifications for new orders
+    try {
+        include_once("../../admin/inc/NotificationManager.php");
+        $notificationManager = new NotificationManager($pdo);
+        
+        // Get unique sellers from the ordered products
+        $notifiedSellers = [];
+        for($i=1;$i<=count($arr_cart_p_id);$i++) {
+            // Get product seller
+            $stmt = $pdo->prepare("SELECT p.seller_id, s.seller_name FROM tbl_product p 
+                                   LEFT JOIN tbl_seller s ON p.seller_id = s.seller_id 
+                                   WHERE p.p_id = ?");
+            $stmt->execute([$arr_cart_p_id[$i]]);
+            $product = $stmt->fetch(PDO::FETCH_ASSOC);
+            
+            if($product && $product['seller_id'] && !in_array($product['seller_id'], $notifiedSellers)) {
+                $notificationManager->notifySellerNewOrder(
+                    $product['seller_id'],
+                    $local_payment_id,
+                    $arr_cart_p_name[$i],
+                    $arr_cart_p_qty[$i]
+                );
+                $notifiedSellers[] = $product['seller_id'];
+            }
+        }
+        
+        // Notify admin about new order
+        $orderTotal = floatval($_POST['amount']);
+        $notificationManager->notifyAdminHighValueOrder(
+            $local_payment_id,
+            $orderTotal,
+            $_SESSION['customer']['cust_name']
+        );
+        
+        // Notify customer about order confirmation
+        $notificationManager->notifyOrderConfirmation(
+            $_SESSION['customer']['cust_id'],
+            $local_payment_id,
+            $orderTotal
+        );
+    } catch (Exception $e) {
+        error_log('Notification Error: ' . $e->getMessage());
+    }
+
     // Create PayMongo Link (hosted checkout)
     $amount = intval(floatval($_POST['amount']) * 100); // convert to centavos
 
