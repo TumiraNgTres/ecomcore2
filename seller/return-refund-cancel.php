@@ -17,9 +17,9 @@ $query = "SELECT rrc.*, tp.paid_amount, tp.payment_date, tp.customer_name, tp.cu
          tor.product_name, tor.size, tor.color, tor.quantity, tor.unit_price,
          tpr.p_featured_photo
          FROM tbl_return_refund_cancel rrc
-         JOIN tbl_payment tp ON rrc.payment_id = tp.payment_id
-         JOIN tbl_order tor ON rrc.payment_id = tor.payment_id AND rrc.product_id = tor.product_id
-         JOIN tbl_product tpr ON rrc.product_id = tpr.p_id
+         LEFT JOIN tbl_payment tp ON rrc.payment_id = tp.payment_id
+         LEFT JOIN tbl_order tor ON rrc.payment_id = tor.payment_id AND rrc.product_id = tor.product_id
+         LEFT JOIN tbl_product tpr ON rrc.product_id = tpr.p_id
          WHERE rrc.seller_id = ?";
 
 $params = array($seller_id);
@@ -53,7 +53,7 @@ if($search_query != '') {
     $params[] = $search_param;
 }
 
-$query .= " ORDER BY rrc.created_at DESC";
+$query .= " GROUP BY rrc.request_id ORDER BY rrc.created_at DESC";
 
 $statement = $pdo->prepare($query);
 $statement->execute($params);
@@ -75,6 +75,22 @@ $count_cancel = $statement_cancel->fetch(PDO::FETCH_ASSOC)['total'];
 $statement_failed = $pdo->prepare("SELECT COUNT(*) as total FROM tbl_return_refund_cancel WHERE seller_id = ? AND request_type = 'Failed Delivery'");
 $statement_failed->execute(array($seller_id));
 $count_failed = $statement_failed->fetch(PDO::FETCH_ASSOC)['total'];
+
+// Get counts for status tabs
+$status_counts = array(
+    'Under Review' => 0,
+    'Returning' => 0,
+    'Refunded' => 0,
+    'Disputed' => 0,
+    'Rejected/Cancelled' => 0
+);
+$stmt_status = $pdo->prepare("SELECT request_status, COUNT(*) as total FROM tbl_return_refund_cancel WHERE seller_id = ? GROUP BY request_status");
+$stmt_status->execute(array($seller_id));
+while($status_row = $stmt_status->fetch(PDO::FETCH_ASSOC)) {
+    if(isset($status_counts[$status_row['request_status']])) {
+        $status_counts[$status_row['request_status']] = $status_row['total'];
+    }
+}
 ?>
 
 <?php
@@ -129,22 +145,22 @@ if($success_message != '') {
 					<!-- Secondary Status Filters -->
 					<ul class="nav nav-pills" style="margin-bottom: 15px;">
 						<li class="<?php echo ($status_filter == 'All') ? 'active' : ''; ?>">
-							<a href="?type=<?php echo $request_type_filter; ?>&status=All&priority=<?php echo $priority_filter; ?>">All</a>
+							<a href="?type=<?php echo $request_type_filter; ?>&status=All&priority=<?php echo $priority_filter; ?>">All <span class="badge"><?php echo $count_all; ?></span></a>
 						</li>
 						<li class="<?php echo ($status_filter == 'Under Review') ? 'active' : ''; ?>">
-							<a href="?type=<?php echo $request_type_filter; ?>&status=Under Review&priority=<?php echo $priority_filter; ?>">Under Review</a>
+							<a href="?type=<?php echo $request_type_filter; ?>&status=Under Review&priority=<?php echo $priority_filter; ?>">Under Review <span class="badge"><?php echo $status_counts['Under Review']; ?></span></a>
 						</li>
 						<li class="<?php echo ($status_filter == 'Returning') ? 'active' : ''; ?>">
-							<a href="?type=<?php echo $request_type_filter; ?>&status=Returning&priority=<?php echo $priority_filter; ?>">Returning</a>
+							<a href="?type=<?php echo $request_type_filter; ?>&status=Returning&priority=<?php echo $priority_filter; ?>">Returning <span class="badge"><?php echo $status_counts['Returning']; ?></span></a>
 						</li>
 						<li class="<?php echo ($status_filter == 'Refunded') ? 'active' : ''; ?>">
-							<a href="?type=<?php echo $request_type_filter; ?>&status=Refunded&priority=<?php echo $priority_filter; ?>">Refunded</a>
+							<a href="?type=<?php echo $request_type_filter; ?>&status=Refunded&priority=<?php echo $priority_filter; ?>">Refunded <span class="badge"><?php echo $status_counts['Refunded']; ?></span></a>
 						</li>
 						<li class="<?php echo ($status_filter == 'Disputed') ? 'active' : ''; ?>">
-							<a href="?type=<?php echo $request_type_filter; ?>&status=Disputed&priority=<?php echo $priority_filter; ?>">Disputed</a>
+							<a href="?type=<?php echo $request_type_filter; ?>&status=Disputed&priority=<?php echo $priority_filter; ?>">Disputed <span class="badge"><?php echo $status_counts['Disputed']; ?></span></a>
 						</li>
 						<li class="<?php echo ($status_filter == 'Rejected/Cancelled') ? 'active' : ''; ?>">
-							<a href="?type=<?php echo $request_type_filter; ?>&status=Rejected/Cancelled&priority=<?php echo $priority_filter; ?>">Rejected/Cancelled</a>
+							<a href="?type=<?php echo $request_type_filter; ?>&status=Rejected/Cancelled&priority=<?php echo $priority_filter; ?>">Rejected/Cancelled <span class="badge"><?php echo $status_counts['Rejected/Cancelled']; ?></span></a>
 						</li>
 					</ul>
 
@@ -201,6 +217,7 @@ if($success_message != '') {
 						<tbody>
 							<?php
 							$i=0;
+							$reply_modals = array(); // Store modals to render after table
 							foreach ($result as $row) {
 								$i++;
 								$is_urgent = false;
@@ -228,7 +245,7 @@ if($success_message != '') {
 										<small>Size: <?php echo $row['size']; ?>, Color: <?php echo $row['color']; ?></small><br>
 										<small>Qty: <?php echo $row['quantity']; ?> x P<?php echo $row['unit_price']; ?></small>
 									</td>
-									<td>P<?php echo number_format($row['paid_amount'], 2); ?></td>
+									<td>P<?php echo number_format($row['paid_amount'] ?? 0, 2); ?></td>
 									<td><?php echo $row['request_reason'] ? substr($row['request_reason'], 0, 50) . '...' : 'N/A'; ?></td>
 									<td><?php echo $row['request_solution'] ? $row['request_solution'] : 'N/A'; ?></td>
 									<td>
@@ -258,46 +275,56 @@ if($success_message != '') {
 										<?php if($row['request_status'] != 'Refunded' && $row['request_status'] != 'Rejected/Cancelled'): ?>
 											<a href="return-refund-cancel-status-update.php?id=<?php echo $row['request_id']; ?>&status=Refunded" class="btn btn-success btn-xs" style="width:100%;margin-bottom:4px;" onclick="return confirm('Mark as Refunded?');">Mark Refunded</a>
 										<?php endif; ?>
-										<a href="return-refund-cancel-delete.php?id=<?php echo $row['request_id']; ?>" class="btn btn-danger btn-xs" style="width:100%;" data-toggle="modal" data-target="#confirm-delete" data-href="return-refund-cancel-delete.php?id=<?php echo $row['request_id']; ?>">Delete</a>
+										<?php if($row['request_status'] != 'Refunded' && $row['request_status'] != 'Rejected/Cancelled'): ?>
+										<a href="#" class="btn btn-danger btn-xs" style="width:100%;" data-toggle="modal" data-target="#confirm-reject" data-href="return-refund-cancel-rejected.php?id=<?php echo $row['request_id']; ?>">Reject</a>
+										<?php endif; ?>
 									</td>
 								</tr>
 
-								<!-- Reply Modal -->
-								<div id="reply-modal-<?php echo $row['request_id']; ?>" class="modal fade" role="dialog">
-									<div class="modal-dialog">
-										<div class="modal-content">
-											<div class="modal-header">
-												<button type="button" class="close" data-dismiss="modal">&times;</button>
-												<h4 class="modal-title">Reply to Buyer</h4>
-											</div>
-											<form action="return-refund-cancel-reply.php" method="POST">
-												<input type="hidden" name="request_id" value="<?php echo $row['request_id']; ?>">
-												<input type="hidden" name="customer_id" value="<?php echo $row['customer_id']; ?>">
-												<input type="hidden" name="payment_id" value="<?php echo $row['payment_id']; ?>">
-												<div class="modal-body">
-													<div class="form-group">
-														<label>Subject</label>
-														<input type="text" name="subject" class="form-control" required>
-													</div>
-													<div class="form-group">
-														<label>Message</label>
-														<textarea name="message" class="form-control" rows="5" required></textarea>
-													</div>
-												</div>
-												<div class="modal-footer">
-													<button type="submit" class="btn btn-primary">Send</button>
-													<button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
-												</div>
-											</form>
-										</div>
-									</div>
-								</div>
 								<?php
-							}
-							?>
+// Store reply modal HTML in array (will output after table for valid HTML)
+$reply_modals[] = '<div id="reply-modal-'.$row['request_id'].'" class="modal fade" role="dialog">
+<div class="modal-dialog">
+<div class="modal-content">
+<div class="modal-header">
+<button type="button" class="close" data-dismiss="modal">&times;</button>
+<h4 class="modal-title">Reply to Buyer</h4>
+</div>
+<form action="return-refund-cancel-reply.php" method="POST">
+'.$csrf->get_token_field().'
+<input type="hidden" name="request_id" value="'.$row['request_id'].'">
+<input type="hidden" name="customer_id" value="'.$row['customer_id'].'">
+<input type="hidden" name="payment_id" value="'.$row['payment_id'].'">
+<div class="modal-body">
+<div class="form-group">
+<label>Subject</label>
+<input type="text" name="subject" class="form-control" required>
+</div>
+<div class="form-group">
+<label>Message</label>
+<textarea name="message" class="form-control" rows="5" required></textarea>
+</div>
+</div>
+<div class="modal-footer">
+<button type="submit" class="btn btn-primary">Send</button>
+<button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
+</div>
+</form>
+</div>
+</div>
+</div>';
+}
+?>
 						</tbody>
 					</table>
-					<?php endif; ?>
+<?php 
+// Output reply modals after table (valid HTML structure)
+if(!empty($reply_modals)) {
+	foreach($reply_modals as $modal) {
+		echo $modal;
+	}
+}
+endif; ?>
 				</div>
 			</div>
 
@@ -306,19 +333,19 @@ if($success_message != '') {
 
 </section>
 
-<div class="modal fade" id="confirm-delete" tabindex="-1" role="dialog" aria-labelledby="myModalLabel" aria-hidden="true">
+<div class="modal fade" id="confirm-reject" tabindex="-1" role="dialog" aria-labelledby="myModalLabel" aria-hidden="true">
 	<div class="modal-dialog">
 		<div class="modal-content">
 			<div class="modal-header">
 				<button type="button" class="close" data-dismiss="modal" aria-hidden="true">&times;</button>
-				<h4 class="modal-title" id="myModalLabel">Delete Confirmation</h4>
+				<h4 class="modal-title" id="myModalLabel">Reject Request Confirmation</h4>
 			</div>
 			<div class="modal-body">
-				Sure you want to delete this request?
+				Are you sure you want to reject this request? This will change the status to "Rejected/Cancelled".
 			</div>
 			<div class="modal-footer">
 				<button type="button" class="btn btn-default" data-dismiss="modal">Cancel</button>
-				<a class="btn btn-danger btn-ok">Delete</a>
+				<a class="btn btn-danger btn-ok">Reject</a>
 			</div>
 		</div>
 	</div>

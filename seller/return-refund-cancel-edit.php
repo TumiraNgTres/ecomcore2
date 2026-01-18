@@ -265,21 +265,21 @@ if($success_message != '') {
 						<div class="form-group">
 							<label for="" class="col-sm-3 control-label">Forward Logistic</label>
 							<div class="col-sm-4">
-								<input type="text" name="forward_logistic" class="form-control" value="<?php echo htmlspecialchars($request['forward_logistic']); ?>" placeholder="e.g., J&T Express, LBC">
+								<input type="text" name="forward_logistic" class="form-control" value="<?php echo htmlspecialchars($request['forward_logistic'] ?? ''); ?>" placeholder="e.g., J&T Express, LBC">
 							</div>
 						</div>
 
 						<div class="form-group">
 							<label for="" class="col-sm-3 control-label">Return Logistic</label>
 							<div class="col-sm-4">
-								<input type="text" name="return_logistic" class="form-control" value="<?php echo htmlspecialchars($request['return_logistic']); ?>" placeholder="e.g., J&T Express, LBC">
+								<input type="text" name="return_logistic" class="form-control" value="<?php echo htmlspecialchars($request['return_logistic'] ?? ''); ?>" placeholder="e.g., J&T Express, LBC">
 							</div>
 						</div>
 
 						<div class="form-group">
 							<label for="" class="col-sm-3 control-label">Return Tracking Number</label>
 							<div class="col-sm-4">
-								<input type="text" name="return_tracking_number" class="form-control" value="<?php echo htmlspecialchars($request['return_tracking_number']); ?>" placeholder="Tracking number for return">
+								<input type="text" name="return_tracking_number" class="form-control" value="<?php echo htmlspecialchars($request['return_tracking_number'] ?? ''); ?>" placeholder="Tracking number for return">
 							</div>
 						</div>
 
@@ -315,7 +315,7 @@ if($success_message != '') {
 						<div class="form-group">
 							<label for="" class="col-sm-3 control-label">Notes</label>
 							<div class="col-sm-8">
-								<textarea name="notes" class="form-control" rows="3" placeholder="Internal notes (not visible to customer)"><?php echo htmlspecialchars($request['notes']); ?></textarea>
+								<textarea name="notes" class="form-control" rows="3" placeholder="Internal notes (not visible to customer)"><?php echo htmlspecialchars($request['notes'] ?? ''); ?></textarea>
 							</div>
 						</div>
 

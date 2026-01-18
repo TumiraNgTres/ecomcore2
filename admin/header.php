@@ -140,6 +140,12 @@ if(!isset($_SESSION['user'])) {
                         </a>
                     </li>
 
+                    <li class="treeview <?php if( ($cur_page == 'return-refund-cancel.php') || ($cur_page == 'return-refund-cancel-edit.php') ) {echo 'active';} ?>">
+                        <a href="return-refund-cancel.php">
+                            <i class="fa fa-undo"></i> <span>Return/Refund/Cancel</span>
+                        </a>
+                    </li>
+
                     <li class="treeview <?php if( ($cur_page == 'seller-management.php') || ($cur_page == 'seller-edit.php') || ($cur_page == 'seller-add.php') ) {echo 'active';} ?>">
                         <a href="seller-management.php">
                             <i class="fa fa-users"></i> <span>Seller Management</span>

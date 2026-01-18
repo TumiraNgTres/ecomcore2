@@ -2,6 +2,8 @@
 ob_start();
 session_start();
 include("inc/config.php");
+include("inc/CSRF_Protect.php");
+$csrf = new CSRF_Protect();
 
 // Check if the seller is logged in or not
 if(!isset($_SESSION['seller'])) {
@@ -11,13 +13,24 @@ if(!isset($_SESSION['seller'])) {
 
 $seller_id = $_SESSION['seller']['seller_id'];
 
-if(!isset($_GET['id']) || !isset($_GET['status'])) {
+// Support both GET (with confirmation) and POST (with CSRF)
+$request_id = null;
+$new_status = null;
+
+if($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $csrf->verifyRequest();
+    $request_id = isset($_POST['id']) ? $_POST['id'] : null;
+    $new_status = isset($_POST['status']) ? $_POST['status'] : null;
+} else {
+    // GET method - for backward compatibility, but should be replaced with POST forms
+    $request_id = isset($_GET['id']) ? $_GET['id'] : null;
+    $new_status = isset($_GET['status']) ? $_GET['status'] : null;
+}
+
+if(!$request_id || !$new_status) {
     header('location: return-refund-cancel.php');
     exit;
 }
-
-$request_id = $_GET['id'];
-$new_status = $_GET['status'];
 
 // Verify this request belongs to the seller
 $statement = $pdo->prepare("SELECT * FROM tbl_return_refund_cancel WHERE request_id = ? AND seller_id = ?");

@@ -261,7 +261,13 @@ if($success_message != '') {
                          		<b>Payment Method:</b> <?php echo '<span style="color:red;"><b>'.$row['payment_method'].'</b></span>'; ?><br>
                          		<b>Payment Id:</b> <?php echo $row['payment_id']; ?><br>
                                 <b>Date:</b> <?php echo $row['payment_date']; ?><br>
-                         		<br>
+                            <?php else: ?>
+                                <b>Payment Method:</b> <?php echo '<span style="color:red;"><b>'.$row['payment_method'].'</b></span>'; ?><br>
+                                <b>Payment Id:</b> <?php echo $row['payment_id']; ?><br>
+                                <b>Date:</b> <?php echo $row['payment_date']; ?><br>
+                                <?php if(!empty($row['bank_transaction_info'])): ?>
+                                    <b>Transaction Information:</b> <br><?php echo $row['bank_transaction_info']; ?><br>
+                                <?php endif; ?>
                         	<?php endif; ?>
                         </td>
                         <td>P<?php echo $row['paid_amount']; ?></td>

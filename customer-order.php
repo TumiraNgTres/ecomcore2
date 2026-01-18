@@ -503,9 +503,13 @@ if(isset($_SESSION['order_flash_error'])) {
                                     <?php if(isset($order_groups[$paymentId])): ?>
                                         <?php foreach ($order_groups[$paymentId] as $sellerKey => $group): 
                                             $modalId = 'contactModal-'.$order['id'].'-'.$sellerKey;
+                                            $returnModalId = 'returnModal-'.$order['id'].'-'.$sellerKey;
                                             $allowCancel = ($order['payment_status'] === 'Pending') || ($order['payment_status'] === 'Completed' && $order['shipping_status'] === 'Pending');
+                                            $allowReturn = ($order['delivery_status'] === 'Delivered');
                                             $cancelKey = $paymentId.'_'.$group['seller_key'].'_Cancellation';
+                                            $returnKey = $paymentId.'_'.$group['seller_key'].'_Return/Refund';
                                             $hasCancellation = isset($cancellation_map[$cancelKey]);
+                                            $hasReturnRequest = isset($cancellation_map[$returnKey]);
                                         ?>
                                             <div class="seller-block">
                                                 <div class="seller-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
@@ -536,6 +540,11 @@ if(isset($_SESSION['order_flash_error'])) {
                                                             <button type="submit" class="btn btn-primary btn-sm">Buy Again</button>
                                                         </form>
                                                         <button class="btn btn-default btn-sm" data-toggle="modal" data-target="#<?php echo $modalId; ?>">Contact Seller</button>
+                                                        <?php if($allowReturn && !$hasReturnRequest): ?>
+                                                            <button class="btn btn-info btn-sm" data-toggle="modal" data-target="#<?php echo $returnModalId; ?>">Request Return/Refund</button>
+                                                        <?php elseif($hasReturnRequest): ?>
+                                                            <span class="status-badge status-refund">Return Requested</span>
+                                                        <?php endif; ?>
                                                     <?php elseif($order['payment_status'] === 'Cancelled'): ?>
                                                         <form method="post" action="customer-order-buy-again.php" class="inline-form">
                                                             <?php $csrf->echoInputField(); ?>
@@ -601,6 +610,64 @@ if(isset($_SESSION['order_flash_error'])) {
                                                                         <textarea name="reason" class="form-control" rows="4" required></textarea>
                                                                     </div>
                                                                     <button type="submit" class="btn btn-danger">Submit Request</button>
+                                                                </form>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <!-- Return/Refund Modal -->
+                                                <div id="<?php echo $returnModalId; ?>" class="modal fade" role="dialog">
+                                                    <div class="modal-dialog modal-lg">
+                                                        <div class="modal-content">
+                                                            <div class="modal-header">
+                                                                <button type="button" class="close" data-dismiss="modal">&times;</button>
+                                                                <h4 class="modal-title">Request Return/Refund</h4>
+                                                            </div>
+                                                            <div class="modal-body">
+                                                                <form method="post" action="customer-order-return.php" enctype="multipart/form-data">
+                                                                    <?php $csrf->echoInputField(); ?>
+                                                                    <input type="hidden" name="payment_id" value="<?php echo $paymentId; ?>">
+                                                                    <input type="hidden" name="seller_id" value="<?php echo $group['seller_key']; ?>">
+                                                                    
+                                                                    <div class="form-group">
+                                                                        <label>Reason for Return/Refund <span class="text-danger">*</span></label>
+                                                                        <select name="reason" class="form-control" required>
+                                                                            <option value="">-- Select Reason --</option>
+                                                                            <option value="Item arrived damaged">Item arrived damaged</option>
+                                                                            <option value="Wrong item received">Wrong item received</option>
+                                                                            <option value="Item not as described">Item not as described</option>
+                                                                            <option value="Item defective/not working">Item defective/not working</option>
+                                                                            <option value="Missing parts or accessories">Missing parts or accessories</option>
+                                                                            <option value="Changed my mind">Changed my mind</option>
+                                                                            <option value="Other">Other</option>
+                                                                        </select>
+                                                                    </div>
+                                                                    
+                                                                    <div class="form-group">
+                                                                        <label>Additional Details</label>
+                                                                        <textarea name="reason_details" class="form-control" rows="3" placeholder="Please provide more details about your issue..."></textarea>
+                                                                    </div>
+                                                                    
+                                                                    <div class="form-group">
+                                                                        <label>Preferred Solution <span class="text-danger">*</span></label>
+                                                                        <select name="solution" class="form-control" required>
+                                                                            <option value="Refund">Refund - Get my money back</option>
+                                                                            <option value="Replace">Replace - Send me a new item</option>
+                                                                        </select>
+                                                                    </div>
+                                                                    
+                                                                    <div class="form-group">
+                                                                        <label>Evidence Photos (optional)</label>
+                                                                        <input type="file" name="evidence[]" class="form-control" multiple accept="image/*">
+                                                                        <small class="text-muted">Upload photos of damaged/wrong items. Max 5 files, 5MB each.</small>
+                                                                    </div>
+                                                                    
+                                                                    <div class="alert alert-info">
+                                                                        <strong>Note:</strong> Return/refund requests must be submitted within 14 days of delivery. The seller will review your request within 7 days.
+                                                                    </div>
+                                                                    
+                                                                    <button type="submit" class="btn btn-primary">Submit Request</button>
                                                                 </form>
                                                             </div>
                                                         </div>

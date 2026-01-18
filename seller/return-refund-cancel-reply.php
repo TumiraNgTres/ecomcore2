@@ -3,12 +3,23 @@ ob_start();
 session_start();
 include("inc/config.php");
 include("inc/functions.php");
+include("inc/CSRF_Protect.php");
+$csrf = new CSRF_Protect();
 
 // Check if the seller is logged in or not
 if(!isset($_SESSION['seller'])) {
     header('location: login.php');
     exit;
 }
+
+// Only accept POST requests
+if($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    header('location: return-refund-cancel.php');
+    exit;
+}
+
+// Verify CSRF token
+$csrf->verifyRequest();
 
 $seller_id = $_SESSION['seller']['seller_id'];
 
@@ -17,11 +28,11 @@ if(!isset($_POST['request_id']) || !isset($_POST['customer_id']) || !isset($_POS
     exit;
 }
 
-$request_id = $_POST['request_id'];
-$customer_id = $_POST['customer_id'];
-$payment_id = $_POST['payment_id'];
-$subject = strip_tags($_POST['subject']);
-$message = strip_tags($_POST['message']);
+$request_id = isset($_POST['request_id']) ? intval($_POST['request_id']) : 0;
+$customer_id = isset($_POST['customer_id']) ? intval($_POST['customer_id']) : 0;
+$payment_id = isset($_POST['payment_id']) ? trim($_POST['payment_id']) : '';
+$subject = isset($_POST['subject']) ? htmlspecialchars(strip_tags(trim($_POST['subject'])), ENT_QUOTES, 'UTF-8') : '';
+$message = isset($_POST['message']) ? htmlspecialchars(strip_tags(trim($_POST['message'])), ENT_QUOTES, 'UTF-8') : '';
 
 // Verify this request belongs to the seller
 $statement = $pdo->prepare("SELECT * FROM tbl_return_refund_cancel WHERE request_id = ? AND seller_id = ?");
