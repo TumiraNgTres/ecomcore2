@@ -406,6 +406,23 @@ foreach ($result as $row) {
 						</ul>
 					</div>
 				</div>
+				<?php else: ?>
+				<!-- Notification Bell - Guest user (login prompt) -->
+				<div class="customer-notification-wrapper" style="margin-left: 15px;">
+					<div class="dropdown" id="guestNotificationDropdown">
+						<a href="#" class="dropdown-toggle notification-bell-customer" data-toggle="dropdown" aria-expanded="false" style="color: #333; font-size: 20px; position: relative;">
+							<i class="fa fa-bell"></i>
+						</a>
+						<ul class="dropdown-menu dropdown-menu-right" style="width: 280px; padding: 0;">
+							<li style="padding: 20px; text-align: center;">
+								<i class="fa fa-bell-o" style="font-size: 40px; color: #ddd; margin-bottom: 10px; display: block;"></i>
+								<p style="margin: 0 0 15px 0; color: #666;">Login to view your notifications</p>
+								<a href="login.php" class="btn btn-danger btn-sm" style="margin-right: 5px;">Login</a>
+								<a href="registration.php" class="btn btn-default btn-sm">Register</a>
+							</li>
+						</ul>
+					</div>
+				</div>
 				<?php endif; ?>
 				</div>
 			</div>

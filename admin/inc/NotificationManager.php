@@ -35,6 +35,7 @@ class NotificationManager {
     const TYPE_CANCEL_REQUEST = 'cancel_request';
     const TYPE_REQUEST_APPROVED = 'request_approved';
     const TYPE_REQUEST_REJECTED = 'request_rejected';
+    const TYPE_REGISTRATION_APPROVED = 'registration_approved';
     
     public function __construct($pdo) {
         $this->pdo = $pdo;
@@ -361,6 +362,21 @@ class NotificationManager {
     }
     
     /**
+     * Notify customer that their registration has been approved
+     */
+    public function notifyCustomerRegistrationApproved($customerId, $customerName) {
+        return $this->createNotification(
+            'customer',
+            $customerId,
+            self::TYPE_REGISTRATION_APPROVED,
+            'Registration Approved!',
+            "Welcome $customerName! Your registration has been approved by the admin. You can now enjoy all features.",
+            "dashboard.php",
+            $customerId
+        );
+    }
+    
+    /**
      * Format time ago string
      */
     public static function timeAgo($datetime) {
@@ -399,6 +415,7 @@ class NotificationManager {
             self::TYPE_CANCEL_REQUEST => 'fa-ban text-danger',
             self::TYPE_REQUEST_APPROVED => 'fa-check text-success',
             self::TYPE_REQUEST_REJECTED => 'fa-times text-danger',
+            self::TYPE_REGISTRATION_APPROVED => 'fa-user-check text-success',
         ];
         return $icons[$type] ?? 'fa-bell text-primary';
     }
