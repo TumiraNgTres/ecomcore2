@@ -37,6 +37,9 @@ foreach($shop_data as $row) {
     $business_hours = $row['business_hours'];
     $return_policy = $row['return_policy'];
     $shipping_policy = $row['shipping_policy'];
+    $meta_title = isset($row['meta_title']) ? $row['meta_title'] : '';
+    $meta_description = isset($row['meta_description']) ? $row['meta_description'] : '';
+    $meta_keywords = isset($row['meta_keywords']) ? $row['meta_keywords'] : '';
 }
 
 $business_hours_array = json_decode($business_hours, true);
@@ -200,19 +203,49 @@ $business_hours_array = json_decode($business_hours, true);
             <?php if($return_policy || $shipping_policy): ?>
             <div class="box box-danger">
                 <div class="box-header with-border">
-                    <h3 class="box-title">Shop Policies</h3>
+                    <h3 class="box-title"><i class="fa fa-file-text-o"></i> Shop Policies</h3>
                 </div>
                 <div class="box-body">
                     <?php if($return_policy): ?>
-                    <h4>Return Policy</h4>
-                    <div><?php echo $return_policy; ?></div>
-                    <hr>
+                    <h4><i class="fa fa-undo"></i> Return Policy</h4>
+                    <div style="padding: 10px; background: #f9f9f9; border-radius: 5px; margin-bottom: 15px;"><?php echo $return_policy; ?></div>
                     <?php endif; ?>
                     
                     <?php if($shipping_policy): ?>
-                    <h4>Shipping Policy</h4>
-                    <div><?php echo $shipping_policy; ?></div>
+                    <h4><i class="fa fa-truck"></i> Shipping Policy</h4>
+                    <div style="padding: 10px; background: #f9f9f9; border-radius: 5px;"><?php echo $shipping_policy; ?></div>
                     <?php endif; ?>
+                </div>
+            </div>
+            <?php endif; ?>
+
+            <!-- SEO Settings -->
+            <?php if($meta_title || $meta_description || $meta_keywords): ?>
+            <div class="box box-default">
+                <div class="box-header with-border">
+                    <h3 class="box-title"><i class="fa fa-search"></i> SEO Settings</h3>
+                </div>
+                <div class="box-body">
+                    <table class="table table-bordered">
+                        <?php if($meta_title): ?>
+                        <tr>
+                            <td width="200"><strong>Meta Title</strong></td>
+                            <td><?php echo htmlspecialchars($meta_title); ?></td>
+                        </tr>
+                        <?php endif; ?>
+                        <?php if($meta_description): ?>
+                        <tr>
+                            <td><strong>Meta Description</strong></td>
+                            <td><?php echo htmlspecialchars($meta_description); ?></td>
+                        </tr>
+                        <?php endif; ?>
+                        <?php if($meta_keywords): ?>
+                        <tr>
+                            <td><strong>Meta Keywords</strong></td>
+                            <td><?php echo htmlspecialchars($meta_keywords); ?></td>
+                        </tr>
+                        <?php endif; ?>
+                    </table>
                 </div>
             </div>
             <?php endif; ?>
@@ -222,3 +255,4 @@ $business_hours_array = json_decode($business_hours, true);
 </section>
 
 <?php require_once('footer.php'); ?>
+

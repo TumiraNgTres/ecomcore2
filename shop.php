@@ -148,7 +148,7 @@ $business_hours_array = json_decode($business_hours, true);
                             $categories = $statement->fetchAll(PDO::FETCH_ASSOC);
                             foreach($categories as $cat):
                             ?>
-                                <button type="button" class="btn btn-outline-primary" onclick="filterProducts('<?php echo $cat['tcat_id']; ?>')"><?php echo $cat['tcat_name']; ?></button>
+                                <button type="button" class="btn btn-outline-primary" onclick="filterProducts('<?php echo $cat['tcat_id']; ?>')"><?php echo htmlspecialchars($cat['tcat_name']); ?></button>
                             <?php endforeach; ?>
                         </div>
                     </div>
@@ -172,23 +172,23 @@ $business_hours_array = json_decode($business_hours, true);
                             <div class="product" style="border: 1px solid #ddd; border-radius: 8px; overflow: hidden; transition: transform 0.3s;">
                                 <div class="product-thumb-holder">
                                     <a href="product.php?id=<?php echo $product['p_id']; ?>">
-                                        <img src="assets/uploads/<?php echo $product['p_featured_photo']; ?>" alt="<?php echo $product['p_name']; ?>" style="width: 100%; height: 250px; object-fit: cover;">
+                                        <img src="assets/uploads/<?php echo htmlspecialchars($product['p_featured_photo']); ?>" alt="<?php echo htmlspecialchars($product['p_name']); ?>" style="width: 100%; height: 250px; object-fit: cover;">
                                     </a>
                                 </div>
                                 <div class="product-content" style="padding: 15px;">
                                     <h3 style="font-size: 16px; margin-bottom: 10px;">
                                         <a href="product.php?id=<?php echo $product['p_id']; ?>" style="color: #333; text-decoration: none;">
-                                            <?php echo $product['p_name']; ?>
+                                            <?php echo htmlspecialchars($product['p_name']); ?>
                                         </a>
                                     </h3>
                                     <div class="product-price" style="margin-bottom: 10px;">
                                         <?php if($product['p_old_price'] != ''): ?>
-                                            <del style="color: #999;">P<?php echo $product['p_old_price']; ?></del>
+                                            <del style="color: #999;">P<?php echo number_format($product['p_old_price'], 2); ?></del>
                                         <?php endif; ?>
-                                        <span style="color: #e74c3c; font-weight: bold; font-size: 18px;">P<?php echo $product['p_current_price']; ?></span>
+                                        <span style="color: #e74c3c; font-weight: bold; font-size: 18px;">P<?php echo number_format($product['p_current_price'], 2); ?></span>
                                     </div>
                                     <div class="product-category" style="color: #666; font-size: 12px;">
-                                        <?php echo $product['tcat_name']; ?> > <?php echo $product['mcat_name']; ?> > <?php echo $product['ecat_name']; ?>
+                                        <?php echo htmlspecialchars($product['tcat_name']); ?> &gt; <?php echo htmlspecialchars($product['mcat_name']); ?> &gt; <?php echo htmlspecialchars($product['ecat_name']); ?>
                                     </div>
                                 </div>
                             </div>
@@ -202,6 +202,81 @@ $business_hours_array = json_decode($business_hours, true);
                     </div>
                     <?php endif; ?>
                 </div>
+
+                <!-- Business Hours Section -->
+                <?php if($business_hours_array): 
+                    // Determine if currently open
+                    $current_day = strtolower(date('l'));
+                    $current_time = date('H:i');
+                    $is_currently_open = false;
+                    
+                    if(isset($business_hours_array[$current_day]) && $business_hours_array[$current_day]['is_open']) {
+                        $open_time = $business_hours_array[$current_day]['open'];
+                        $close_time = $business_hours_array[$current_day]['close'];
+                        if($current_time >= $open_time && $current_time <= $close_time) {
+                            $is_currently_open = true;
+                        }
+                    }
+                ?>
+                <div class="shop-hours" style="background: #fff; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 30px;">
+                    <h3 style="margin-bottom: 20px; color: #333;">
+                        <i class="fa fa-clock-o"></i> Business Hours
+                        <?php if($is_currently_open): ?>
+                            <span class="label" style="background: #27ae60; color: #fff; padding: 5px 10px; border-radius: 5px; font-size: 12px; margin-left: 10px;">Currently Open</span>
+                        <?php else: ?>
+                            <span class="label" style="background: #e74c3c; color: #fff; padding: 5px 10px; border-radius: 5px; font-size: 12px; margin-left: 10px;">Currently Closed</span>
+                        <?php endif; ?>
+                    </h3>
+                    <div class="row">
+                        <?php
+                        $days = array('monday' => 'Monday', 'tuesday' => 'Tuesday', 'wednesday' => 'Wednesday', 'thursday' => 'Thursday', 'friday' => 'Friday', 'saturday' => 'Saturday', 'sunday' => 'Sunday');
+                        foreach($days as $day_key => $day_name):
+                            $day_data = isset($business_hours_array[$day_key]) ? $business_hours_array[$day_key] : null;
+                            $is_today = ($day_key == $current_day);
+                        ?>
+                        <div class="col-md-6 col-lg-4" style="margin-bottom: 10px;">
+                            <div style="padding: 10px; background: <?php echo $is_today ? '#e8f5e9' : '#f8f9fa'; ?>; border-radius: 5px; <?php echo $is_today ? 'border-left: 4px solid #27ae60;' : ''; ?>">
+                                <strong><?php echo $day_name; ?><?php echo $is_today ? ' (Today)' : ''; ?></strong><br>
+                                <?php if($day_data && $day_data['is_open']): ?>
+                                    <span style="color: #27ae60;"><?php echo date('g:i A', strtotime($day_data['open'])); ?> - <?php echo date('g:i A', strtotime($day_data['close'])); ?></span>
+                                <?php else: ?>
+                                    <span style="color: #999;">Closed</span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+                <?php endif; ?>
+
+                <!-- Shop Policies Section -->
+                <?php if($return_policy || $shipping_policy): ?>
+                <div class="shop-policies" style="background: #fff; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 30px;">
+                    <h3 style="margin-bottom: 20px; color: #333;"><i class="fa fa-file-text-o"></i> Shop Policies</h3>
+                    
+                    <?php if($return_policy): ?>
+                    <div class="policy-section" style="margin-bottom: 25px;">
+                        <h4 style="color: #555; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 2px solid #eee;">
+                            <i class="fa fa-undo"></i> Return Policy
+                        </h4>
+                        <div style="color: #666; line-height: 1.8;">
+                            <?php echo $return_policy; ?>
+                        </div>
+                    </div>
+                    <?php endif; ?>
+                    
+                    <?php if($shipping_policy): ?>
+                    <div class="policy-section">
+                        <h4 style="color: #555; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 2px solid #eee;">
+                            <i class="fa fa-truck"></i> Shipping Policy
+                        </h4>
+                        <div style="color: #666; line-height: 1.8;">
+                            <?php echo $shipping_policy; ?>
+                        </div>
+                    </div>
+                    <?php endif; ?>
+                </div>
+                <?php endif; ?>
 
             </div>
         </div>

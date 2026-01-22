@@ -72,12 +72,11 @@ $business_hours_array = json_decode($business_hours, true);
 
 // Handle form submission
 if(isset($_POST['form1'])) {
-    $valid = 1;
-    
-    // Debug: Check if file was uploaded
-    if(isset($_FILES['shop_logo']) && $_FILES['shop_logo']['name'] != '') {
-        $error_message .= 'DEBUG: Logo file detected - ' . $_FILES['shop_logo']['name'] . ' (Size: ' . $_FILES['shop_logo']['size'] . ' bytes)<br>';
-    }
+    // Verify CSRF token
+    if(!$csrf->validate_token()) {
+        $error_message = 'Invalid security token. Please try again.';
+    } else {
+        $valid = 1;
     
     if(empty($_POST['shop_name'])) {
         $valid = 0;
@@ -123,59 +122,41 @@ if(isset($_POST['form1'])) {
             $path_tmp = $_FILES['shop_logo']['tmp_name'];
             $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
             
-            $success_message .= 'DEBUG LOGO: File=' . $path . ', Ext=' . $ext . ', TmpPath=' . $path_tmp . '<br>';
-            
             // Check for upload errors
             if($_FILES['shop_logo']['error'] !== UPLOAD_ERR_OK) {
                 $valid = 0;
-                $error_message .= 'Logo upload failed with error code: ' . $_FILES['shop_logo']['error'] . '<br>';
-            } else {
-                $error_message .= 'DEBUG LOGO: No upload errors detected<br>';
+                $error_message .= 'Logo upload failed. Please try again.<br>';
             }
             
             if($ext == 'jpg' || $ext == 'png' || $ext == 'jpeg' || $ext == 'gif') {
-                $error_message .= 'DEBUG LOGO: File extension is valid<br>';
-                
                 // Check if upload directory exists and create if needed
                 if(!is_dir('../assets/uploads/')) {
                     if(!mkdir('../assets/uploads/', 0755, true)) {
                         $valid = 0;
                         $error_message .= 'Failed to create upload directory<br>';
-                    } else {
-                        $error_message .= 'DEBUG LOGO: Created upload directory<br>';
                     }
-                } else {
-                    $error_message .= 'DEBUG LOGO: Upload directory exists<br>';
                 }
                 
                 if($valid == 1) {
                     // Delete old logo
                     if($shop_logo != '' && file_exists('../assets/uploads/'.$shop_logo)) {
                         unlink('../assets/uploads/'.$shop_logo);
-                        $error_message .= 'DEBUG LOGO: Deleted old logo: ' . $shop_logo . '<br>';
                     }
                     
                     $final_logo = 'shop-logo-'.$seller_id.'.'.$ext;
-                    $error_message .= 'DEBUG LOGO: Attempting to move file to: ../assets/uploads/' . $final_logo . '<br>';
                     
                     if(move_uploaded_file($path_tmp, '../assets/uploads/'.$final_logo)) {
                         $success_message .= 'Logo uploaded successfully! ';
-                        $error_message .= 'DEBUG LOGO: File moved successfully<br>';
                     } else {
                         $valid = 0;
-                        $error_message .= 'Failed to move uploaded logo file<br>';
-                        $error_message .= 'DEBUG LOGO: move_uploaded_file() failed. Check permissions on ../assets/uploads/<br>';
+                        $error_message .= 'Failed to upload logo file. Please check folder permissions.<br>';
                         $final_logo = $shop_logo; // Keep old logo if upload failed
                     }
-                } else {
-                    $error_message .= 'DEBUG LOGO: Valid flag is 0, skipping upload<br>';
                 }
             } else {
                 $valid = 0;
-                $error_message .= 'Logo must be jpg, jpeg, png or gif file (detected: ' . $ext . ')<br>';
+                $error_message .= 'Logo must be jpg, jpeg, png or gif file.<br>';
             }
-        } else {
-            $error_message .= 'DEBUG LOGO: No logo file detected in upload<br>';
         }
         
         // Handle banner upload
@@ -343,6 +324,7 @@ if(isset($_POST['form1'])) {
             exit;
         }
     }
+    } // End CSRF validation
 }
 
 if(isset($_GET['success'])) {
@@ -371,6 +353,7 @@ if(isset($_GET['success'])) {
             <?php endif; ?>
 
             <form class="form-horizontal" action="" method="post" enctype="multipart/form-data">
+                <?php echo $csrf->get_token_field(); ?>
                 
                 <!-- Basic Information -->
                 <div class="box box-info">
@@ -379,22 +362,24 @@ if(isset($_GET['success'])) {
                     </div>
                     <div class="box-body">
                         <div class="form-group">
-                            <label class="col-sm-3 control-label">Shop Name <span>*</span></label>
+                            <label class="col-sm-3 control-label">Shop Name <span class="text-danger">*</span></label>
                             <div class="col-sm-6">
-                                <input type="text" class="form-control" name="shop_name" value="<?php echo $shop_name; ?>" required>
+                                <input type="text" class="form-control" name="shop_name" value="<?php echo htmlspecialchars($shop_name); ?>" required>
+                                <span class="help-block">Your store's display name. Keep it short and memorable.</span>
                             </div>
                         </div>
                         <div class="form-group">
-                            <label class="col-sm-3 control-label">Shop Slug <span>*</span></label>
+                            <label class="col-sm-3 control-label">Shop Slug <span class="text-danger">*</span></label>
                             <div class="col-sm-6">
-                                <input type="text" class="form-control" name="shop_slug" value="<?php echo $shop_slug; ?>" required>
-                                <span class="help-block">URL-friendly name (e.g., my-awesome-shop)</span>
+                                <input type="text" class="form-control" name="shop_slug" value="<?php echo htmlspecialchars($shop_slug); ?>" required pattern="[a-z0-9-]+" title="Use lowercase letters, numbers, and hyphens only">
+                                <span class="help-block">URL-friendly identifier (e.g., my-awesome-shop). Use lowercase letters, numbers, and hyphens only.</span>
                             </div>
                         </div>
                         <div class="form-group">
                             <label class="col-sm-3 control-label">Description</label>
                             <div class="col-sm-8">
-                                <textarea name="shop_description" class="form-control" rows="5"><?php echo $shop_description; ?></textarea>
+                                <textarea name="shop_description" class="form-control" rows="4" maxlength="500"><?php echo htmlspecialchars($shop_description); ?></textarea>
+                                <span class="help-block">Brief description of your shop. Max 500 characters.</span>
                             </div>
                         </div>
                         <div class="form-group">
