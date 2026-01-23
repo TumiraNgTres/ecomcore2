@@ -189,6 +189,13 @@ if(!isset($_SESSION['user'])) {
                         </a>
                     </li>
 
+                    <li class="treeview <?php if( ($cur_page == 'seller-terms.php') || ($cur_page == 'seller-terms-edit.php') ) {echo 'active';} ?>">
+                        <a href="seller-terms.php">
+                            <i class="fa fa-file-text"></i> <span>Seller Terms & Conditions</span>
+                        </a>
+                    </li>
+
+
 
                      <li class="treeview <?php if( ($cur_page == 'slider.php') ) {echo 'active';} ?>">
 			          <a href="slider.php">

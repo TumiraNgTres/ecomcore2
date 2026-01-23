@@ -215,24 +215,50 @@ if(isset($_POST['form1'])) {
             <div class="modal-content">
                 <div class="modal-header">
                     <button type="button" class="close" data-dismiss="modal">&times;</button>
-                    <h4 class="modal-title">Terms and Conditions</h4>
+                    <h4 class="modal-title">
+                        <?php
+                        // Fetch published terms from database
+                        $stmt_terms = $pdo->prepare("SELECT * FROM tbl_seller_terms WHERE is_published = 1 LIMIT 1");
+                        $stmt_terms->execute();
+                        $published_terms = $stmt_terms->fetch(PDO::FETCH_ASSOC);
+                        
+                        if($published_terms) {
+                            echo htmlspecialchars($published_terms['title']) . ' - Version ' . htmlspecialchars($published_terms['version_number']);
+                        } else {
+                            echo 'Terms and Conditions';
+                        }
+                        ?>
+                    </h4>
                 </div>
-                <div class="modal-body">
-                    <h5>Seller Agreement</h5>
-                    <p>By registering as a seller on our platform, you agree to:</p>
-                    <ul>
-                        <li>Provide accurate and truthful information about your products</li>
-                        <li>Maintain high quality standards for all products</li>
-                        <li>Process orders promptly and professionally</li>
-                        <li>Communicate effectively with customers</li>
-                        <li>Comply with all applicable laws and regulations</li>
-                        <li>Pay applicable fees and commissions</li>
-                        <li>Respect intellectual property rights</li>
-                    </ul>
-                    <h5>Account Approval</h5>
-                    <p>Your seller account will be reviewed by our team before approval. This process may take 1-3 business days.</p>
-                    <h5>Platform Policies</h5>
-                    <p>You agree to follow all platform policies regarding product listings, customer service, and business conduct.</p>
+                <div class="modal-body" style="max-height: 500px; overflow-y: auto;">
+                    <?php
+                    if($published_terms) {
+                        // Display published terms from database
+                        echo $published_terms['content'];
+                    } else {
+                        // Fallback content if no terms are published
+                        ?>
+                        <div class="alert alert-warning">
+                            <p><strong>Note:</strong> Detailed terms and conditions are being updated by the administration.</p>
+                        </div>
+                        <h5>Seller Agreement</h5>
+                        <p>By registering as a seller on our platform, you agree to:</p>
+                        <ul>
+                            <li>Provide accurate and truthful information about your products</li>
+                            <li>Maintain high quality standards for all products</li>
+                            <li>Process orders promptly and professionally</li>
+                            <li>Communicate effectively with customers</li>
+                            <li>Comply with all applicable laws and regulations</li>
+                            <li>Pay applicable fees and commissions</li>
+                            <li>Respect intellectual property rights</li>
+                        </ul>
+                        <h5>Account Approval</h5>
+                        <p>Your seller account will be reviewed by our team before approval. This process may take 1-3 business days.</p>
+                        <h5>Platform Policies</h5>
+                        <p>You agree to follow all platform policies regarding product listings, customer service, and business conduct.</p>
+                        <?php
+                    }
+                    ?>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>

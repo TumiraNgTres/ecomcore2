@@ -42,7 +42,13 @@ if(isset($_POST['form1'])) {
             } else {
                 if(password_verify($seller_password, $row_password)) {
                     $_SESSION['seller'] = $row;
-                    header("location: index.php");
+                    
+                    // Check if business information is complete
+                    if(isset($row['business_info_complete']) && $row['business_info_complete'] == 0) {
+                        header("location: business-information.php");
+                    } else {
+                        header("location: index.php");
+                    }
                     exit;
                 } else {
                     $error_message .= 'Password does not match.';

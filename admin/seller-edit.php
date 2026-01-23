@@ -116,6 +116,161 @@ if($success_message != '') {
 											</td>
 										</tr>
 									</table>
+							
+							<!-- Business Information Section -->
+							<?php
+							// Fetch business information
+							$stmt_business = $pdo->prepare("SELECT * FROM tbl_seller WHERE seller_id = ?");
+							$stmt_business->execute(array($_REQUEST['id']));
+							$business_info = $stmt_business->fetch(PDO::FETCH_ASSOC);
+							
+							if($business_info && $business_info['business_info_complete'] == 1):
+							?>
+							<hr style="margin: 30px 0;">
+							<h4 style="margin-bottom: 20px;"><i class="fa fa-briefcase"></i> Business Information</h4>
+							
+							<table class="table table-bordered">
+								<tr class="bg-primary">
+									<td colspan="2"><strong><i class="fa fa-building"></i> Entity Information</strong></td>
+								</tr>
+								<tr>
+									<td width="40%"><strong>Seller Type:</strong></td>
+									<td>
+										<?php 
+										if($business_info['seller_type'] == 'sole_proprietorship') echo 'Sole Proprietorship';
+										elseif($business_info['seller_type'] == 'corporation_partnership_cooperative') echo 'Corporation / Partnership / Cooperative';
+										elseif($business_info['seller_type'] == 'one_person_corporation') echo 'One Person Corporation';
+										else echo 'N/A';
+										?>
+									</td>
+								</tr>
+								<?php if($business_info['seller_type'] == 'sole_proprietorship'): ?>
+								<tr>
+									<td><strong>Individual Name:</strong></td>
+									<td><?php echo htmlspecialchars($business_info['individual_registered_name']); ?></td>
+								</tr>
+								<?php else: ?>
+								<tr>
+									<td><strong>Business Name:</strong></td>
+									<td><?php echo htmlspecialchars($business_info['business_name_trade_name']); ?></td>
+								</tr>
+								<?php endif; ?>
+								<tr>
+									<td><strong>General Location:</strong></td>
+									<td><?php echo htmlspecialchars($business_info['general_location']); ?></td>
+								</tr>
+								<tr>
+									<td><strong>Registered Address:</strong></td>
+									<td><?php echo htmlspecialchars($business_info['registered_address']); ?></td>
+								</tr>
+								<tr>
+									<td><strong>Zip Code:</strong></td>
+									<td><?php echo htmlspecialchars($business_info['zip_code']); ?></td>
+								</tr>
+								
+								<tr class="bg-info">
+									<td colspan="2"><strong><i class="fa fa-file-text"></i> Business Documents</strong></td>
+								</tr>
+								<tr>
+									<td><strong>Primary Document Type:</strong></td>
+									<td><?php echo htmlspecialchars($business_info['primary_business_document_type']); ?></td>
+								</tr>
+								<tr>
+									<td><strong>Primary Document:</strong></td>
+									<td>
+										<?php if($business_info['primary_business_document']): ?>
+											<a href="../assets/uploads/<?php echo htmlspecialchars($business_info['primary_business_document']); ?>" target="_blank" class="btn btn-xs btn-primary">
+												<i class="fa fa-download"></i> View Document
+											</a>
+										<?php else: echo 'N/A'; endif; ?>
+									</td>
+								</tr>
+								<tr>
+									<td><strong>Government ID Type:</strong></td>
+									<td><?php echo htmlspecialchars($business_info['government_id_type']); ?></td>
+								</tr>
+								<tr>
+									<td><strong>Government ID (Front):</strong></td>
+									<td>
+										<?php if($business_info['government_id_front']): ?>
+											<a href="../assets/uploads/<?php echo htmlspecialchars($business_info['government_id_front']); ?>" target="_blank" class="btn btn-xs btn-primary">
+												<i class="fa fa-download"></i> View Document
+											</a>
+										<?php else: echo 'N/A'; endif; ?>
+									</td>
+								</tr>
+								<tr>
+									<td><strong>Government ID (Back):</strong></td>
+									<td>
+										<?php if($business_info['government_id_back']): ?>
+											<a href="../assets/uploads/<?php echo htmlspecialchars($business_info['government_id_back']); ?>" target="_blank" class="btn btn-xs btn-primary">
+												<i class="fa fa-download"></i> View Document
+											</a>
+										<?php else: echo 'N/A'; endif; ?>
+									</td>
+								</tr>
+								
+								<tr class="bg-success">
+									<td colspan="2"><strong><i class="fa fa-envelope"></i> Contact Information</strong></td>
+								</tr>
+								<tr>
+									<td><strong>Business Email:</strong></td>
+									<td><a href="mailto:<?php echo htmlspecialchars($business_info['business_email']); ?>"><?php echo htmlspecialchars($business_info['business_email']); ?></a></td>
+								</tr>
+								<tr>
+									<td><strong>Business Phone:</strong></td>
+									<td><?php echo htmlspecialchars($business_info['business_phone']); ?></td>
+								</tr>
+								
+								<tr class="bg-warning">
+									<td colspan="2"><strong><i class="fa fa-calculator"></i> Tax Information (BIR)</strong></td>
+								</tr>
+								<tr>
+									<td><strong>TIN:</strong></td>
+									<td><?php echo htmlspecialchars($business_info['taxpayer_identification_number']); ?></td>
+								</tr>
+								<tr>
+									<td><strong>VAT Status:</strong></td>
+									<td>
+										<?php 
+										if($business_info['value_added_tax_status'] == 'vat_registered') echo '<span class="label label-success">VAT Registered</span>';
+										elseif($business_info['value_added_tax_status'] == 'non_vat_registered') echo '<span class="label label-info">Non-VAT Registered</span>';
+										elseif($business_info['value_added_tax_status'] == 'vat_required') echo '<span class="label label-warning">VAT Required</span>';
+										else echo 'N/A';
+										?>
+									</td>
+								</tr>
+								<tr>
+									<td><strong>BIR Certificate of Registration:</strong></td>
+									<td>
+										<?php if($business_info['bir_certificate_registration']): ?>
+											<a href="../assets/uploads/<?php echo htmlspecialchars($business_info['bir_certificate_registration']); ?>" target="_blank" class="btn btn-xs btn-success">
+												<i class="fa fa-download"></i> View BIR CoR
+											</a>
+											<?php if($business_info['bir_certificate_verified']): ?>
+												<span class="label label-success">Verified</span>
+											<?php else: ?>
+												<span class="label label-warning">Pending Verification</span>
+											<?php endif; ?>
+										<?php else: echo 'N/A'; endif; ?>
+									</td>
+								</tr>
+								<tr>
+									<td><strong>Sworn Declaration:</strong></td>
+									<td><?php echo ($business_info['submit_sworn_declaration'] == 'yes') ? '<span class="label label-success">Yes</span>' : '<span class="label label-default">No</span>'; ?></td>
+								</tr>
+								<tr>
+									<td><strong>Last Updated:</strong></td>
+									<td><?php echo date('M j, Y g:i A', strtotime($business_info['updated_at'])); ?></td>
+								</tr>
+							</table>
+							<?php else: ?>
+							<hr style="margin: 30px 0;">
+							<div class="alert alert-warning">
+								<i class="fa fa-exclamation-triangle"></i> <strong>Business Information Incomplete</strong> - This seller has not completed their business information yet.
+							</div>
+							<?php endif; ?>
+
 									
 									<div class="text-center">
 										<?php if($seller_status == 0): ?>

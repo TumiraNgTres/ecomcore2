@@ -1,7 +1,14 @@
 <?php require_once('header.php'); ?>
 
 <?php
-if(isset($_POST['form1'])) {
+// Check if business information is complete before allowing product addition
+if(!isset($_SESSION['seller']['business_info_complete']) || $_SESSION['seller']['business_info_complete'] == 0) {
+    $error_message = '<strong>Complete Your Business Information First!</strong><br>';
+    $error_message .= 'You must complete your business information and upload your BIR Certificate of Registration before you can add products.<br>';
+    $error_message .= '<a href="business-information.php" class="btn btn-warning btn-sm"><i class="fa fa-edit"></i> Complete Business Information</a>';
+}
+
+if(isset($_POST['form1']) && isset($_SESSION['seller']['business_info_complete']) && $_SESSION['seller']['business_info_complete'] == 1) {
 	$valid = 1;
 
     if(empty($_POST['tcat_id'])) {

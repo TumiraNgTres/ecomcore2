@@ -163,6 +163,37 @@ if($success_message != '') {
 				</div>
 			</div>
 
+			<!-- Business Information Link -->
+			<div class="box box-warning">
+				<div class="box-body">
+					<div class="box-header">
+						<h3 class="box-title"><i class="fa fa-briefcase"></i> Business Information</h3>
+					</div>
+					<div class="box-body">
+						<p>Manage your business details, tax information, and required documents.</p>
+						<?php
+						// Check if business info is complete
+						$stmt = $pdo->prepare("SELECT business_info_complete, bir_certificate_registration FROM tbl_seller WHERE seller_id = ?");
+						$stmt->execute(array($_SESSION['seller']['seller_id']));
+						$business_status = $stmt->fetch(PDO::FETCH_ASSOC);
+						
+						if($business_status && $business_status['business_info_complete'] == 1):
+						?>
+							<div class="alert alert-success">
+								<i class="fa fa-check-circle"></i> <strong>Complete</strong> - Your business information has been submitted.
+							</div>
+						<?php else: ?>
+							<div class="alert alert-warning">
+								<i class="fa fa-exclamation-triangle"></i> <strong>Incomplete</strong> - Complete your business information to enable product management.
+							</div>
+						<?php endif; ?>
+						<a href="business-information.php" class="btn btn-primary">
+							<i class="fa fa-edit"></i> Manage Business Information
+						</a>
+					</div>
+				</div>
+			</div>
+
 			<!-- Update Password -->
 			<div class="box box-info">
 				<div class="box-body">

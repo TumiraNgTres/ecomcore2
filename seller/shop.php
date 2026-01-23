@@ -371,7 +371,14 @@ if(isset($_GET['success'])) {
                         <div class="form-group">
                             <label class="col-sm-3 control-label">Shop Slug <span class="text-danger">*</span></label>
                             <div class="col-sm-6">
-                                <input type="text" class="form-control" name="shop_slug" value="<?php echo htmlspecialchars($shop_slug); ?>" required pattern="[a-z0-9-]+" title="Use lowercase letters, numbers, and hyphens only">
+                                <div class="input-group">
+                                    <input type="text" class="form-control" id="shop_slug_input" name="shop_slug" value="<?php echo htmlspecialchars($shop_slug); ?>" required pattern="[a-z0-9-]+" title="Use lowercase letters, numbers, and hyphens only">
+                                    <span class="input-group-btn">
+                                        <button type="button" class="btn btn-info" onclick="generateShopSlug()" title="Generate from shop name">
+                                            <i class="fa fa-magic"></i> Generate
+                                        </button>
+                                    </span>
+                                </div>
                                 <span class="help-block">URL-friendly identifier (e.g., my-awesome-shop). Use lowercase letters, numbers, and hyphens only.</span>
                             </div>
                         </div>
@@ -592,24 +599,52 @@ if(isset($_GET['success'])) {
                 <div class="box box-info">
                     <div class="box-header with-border">
                         <h3 class="box-title">SEO Settings</h3>
+                        <div class="box-tools pull-right">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="generateAllSEO()">
+                                <i class="fa fa-magic"></i> Generate All SEO
+                            </button>
+                        </div>
                     </div>
                     <div class="box-body">
                         <div class="form-group">
                             <label class="col-sm-3 control-label">Meta Title</label>
                             <div class="col-sm-6">
-                                <input type="text" class="form-control" name="meta_title" value="<?php echo $meta_title; ?>">
+                                <div class="input-group">
+                                    <input type="text" class="form-control" id="meta_title_input" name="meta_title" value="<?php echo $meta_title; ?>" maxlength="60">
+                                    <span class="input-group-btn">
+                                        <button type="button" class="btn btn-info btn-sm" onclick="generateMetaTitle()" title="Generate meta title">
+                                            <i class="fa fa-magic"></i>
+                                        </button>
+                                    </span>
+                                </div>
+                                <span class="help-block">Optimal: 50-60 characters</span>
                             </div>
                         </div>
                         <div class="form-group">
                             <label class="col-sm-3 control-label">Meta Description</label>
                             <div class="col-sm-8">
-                                <textarea name="meta_description" class="form-control" rows="3"><?php echo $meta_description; ?></textarea>
+                                <div class="input-group" style="width: 100%;">
+                                    <textarea name="meta_description" id="meta_description_input" class="form-control" rows="3" maxlength="160" style="resize: vertical;"><?php echo $meta_description; ?></textarea>
+                                </div>
+                                <div style="margin-top: 5px;">
+                                    <button type="button" class="btn btn-info btn-sm" onclick="generateMetaDescription()">
+                                        <i class="fa fa-magic"></i> Generate Description
+                                    </button>
+                                    <span class="help-block" style="display: inline-block; margin-left: 10px;">Optimal: 120-160 characters</span>
+                                </div>
                             </div>
                         </div>
                         <div class="form-group">
                             <label class="col-sm-3 control-label">Meta Keywords</label>
                             <div class="col-sm-6">
-                                <input type="text" class="form-control" name="meta_keywords" value="<?php echo $meta_keywords; ?>">
+                                <div class="input-group">
+                                    <input type="text" class="form-control" id="meta_keywords_input" name="meta_keywords" value="<?php echo $meta_keywords; ?>">
+                                    <span class="input-group-btn">
+                                        <button type="button" class="btn btn-info btn-sm" onclick="generateMetaKeywords()" title="Generate keywords">
+                                            <i class="fa fa-magic"></i>
+                                        </button>
+                                    </span>
+                                </div>
                                 <span class="help-block">Separate keywords with commas</span>
                             </div>
                         </div>
@@ -636,5 +671,203 @@ if(isset($_GET['success'])) {
     </div>
 </section>
 
+<script>
+// AI Generation Functions
+
+/**
+ * Show loading state for a button
+ */
+function setButtonLoading(button, isLoading) {
+    if (isLoading) {
+        button.disabled = true;
+        button.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Generating...';
+    } else {
+        button.disabled = false;
+        // Restore original content
+        if (button.getAttribute('data-original-html')) {
+            button.innerHTML = button.getAttribute('data-original-html');
+        }
+    }
+}
+
+/**
+ * Make AJAX call to AI generation API
+ */
+function callAIGenerator(action, callback) {
+    var shopName = document.querySelector('input[name="shop_name"]').value;
+    var shopDescription = document.querySelector('textarea[name="shop_description"]').value;
+    
+    if (!shopName.trim()) {
+        alert('Please enter a shop name first!');
+        return;
+    }
+    
+    var xhr = new XMLHttpRequest();
+    xhr.open('POST', 'shop-ai-generate.php', true);
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    
+    xhr.onload = function() {
+        if (xhr.status === 200) {
+            try {
+                var response = JSON.parse(xhr.responseText);
+                if (response.success) {
+                    callback(response.data);
+                    // Show success message
+                    showNotification(response.message, 'success');
+                } else {
+                    alert('Error: ' + response.message);
+                }
+            } catch (e) {
+                alert('Error parsing response');
+            }
+        } else {
+            alert('Request failed. Status: ' + xhr.status);
+        }
+    };
+    
+    xhr.onerror = function() {
+        alert('Network error occurred');
+    };
+    
+    var data = {
+        action: action,
+        shop_name: shopName,
+        shop_description: shopDescription
+    };
+    
+    xhr.send(JSON.stringify(data));
+}
+
+/**
+ * Show notification message
+ */
+function showNotification(message, type) {
+    var alertClass = type === 'success' ? 'alert-success' : 'alert-danger';
+    var icon = type === 'success' ? 'fa-check' : 'fa-times';
+    
+    var notification = document.createElement('div');
+    notification.className = 'alert ' + alertClass + ' alert-dismissible';
+    notification.style.position = 'fixed';
+    notification.style.top = '20px';
+    notification.style.right = '20px';
+    notification.style.zIndex = '9999';
+    notification.style.minWidth = '300px';
+    notification.innerHTML = '<button type="button" class="close" data-dismiss="alert">×</button>' +
+                            '<i class="fa ' + icon + '"></i> ' + message;
+    
+    document.body.appendChild(notification);
+    
+    setTimeout(function() {
+        notification.remove();
+    }, 3000);
+}
+
+/**
+ * Generate shop slug from name
+ */
+function generateShopSlug() {
+    var button = event.target;
+    if (button.tagName === 'I') {
+        button = button.parentElement;
+    }
+    
+    if (!button.getAttribute('data-original-html')) {
+        button.setAttribute('data-original-html', button.innerHTML);
+    }
+    
+    setButtonLoading(button, true);
+    
+    callAIGenerator('generate_slug', function(data) {
+        document.getElementById('shop_slug_input').value = data.slug;
+        setButtonLoading(button, false);
+    });
+}
+
+/**
+ * Generate meta title
+ */
+function generateMetaTitle() {
+    var button = event.target;
+    if (button.tagName === 'I') {
+        button = button.parentElement;
+    }
+    
+    if (!button.getAttribute('data-original-html')) {
+        button.setAttribute('data-original-html', button.innerHTML);
+    }
+    
+    setButtonLoading(button, true);
+    
+    callAIGenerator('generate_meta_title', function(data) {
+        document.getElementById('meta_title_input').value = data.meta_title;
+        setButtonLoading(button, false);
+    });
+}
+
+/**
+ * Generate meta description
+ */
+function generateMetaDescription() {
+    var button = event.target;
+    if (button.tagName === 'I') {
+        button = button.parentElement;
+    }
+    
+    if (!button.getAttribute('data-original-html')) {
+        button.setAttribute('data-original-html', button.innerHTML);
+    }
+    
+    setButtonLoading(button, true);
+    
+    callAIGenerator('generate_meta_description', function(data) {
+        document.getElementById('meta_description_input').value = data.meta_description;
+        setButtonLoading(button, false);
+    });
+}
+
+/**
+ * Generate meta keywords
+ */
+function generateMetaKeywords() {
+    var button = event.target;
+    if (button.tagName === 'I') {
+        button = button.parentElement;
+    }
+    
+    if (!button.getAttribute('data-original-html')) {
+        button.setAttribute('data-original-html', button.innerHTML);
+    }
+    
+    setButtonLoading(button, true);
+    
+    callAIGenerator('generate_meta_keywords', function(data) {
+        document.getElementById('meta_keywords_input').value = data.meta_keywords;
+        setButtonLoading(button, false);
+    });
+}
+
+/**
+ * Generate all SEO metadata at once
+ */
+function generateAllSEO() {
+    var button = event.target;
+    if (button.tagName === 'I') {
+        button = button.parentElement;
+    }
+    
+    if (!button.getAttribute('data-original-html')) {
+        button.setAttribute('data-original-html', button.innerHTML);
+    }
+    
+    setButtonLoading(button, true);
+    
+    callAIGenerator('generate_all_seo', function(data) {
+        document.getElementById('meta_title_input').value = data.meta_title;
+        document.getElementById('meta_description_input').value = data.meta_description;
+        document.getElementById('meta_keywords_input').value = data.meta_keywords;
+        setButtonLoading(button, false);
+    });
+}
+</script>
 
 <?php require_once('footer.php'); ?>

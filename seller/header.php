@@ -18,6 +18,16 @@ if(!isset($_SESSION['seller'])) {
 	header('location: login.php');
 	exit;
 }
+
+// Check if business information is complete (except for logout, business-information, and terms pages)
+$current_page = basename($_SERVER['PHP_SELF']);
+$allowed_pages = array('logout.php', 'business-information.php', 'terms-and-conditions.php', 'profile-edit.php', 'upload-business-document.php');
+
+// Only redirect if business_info is incomplete AND they haven't chosen to skip it
+if(!in_array($current_page, $allowed_pages) && isset($_SESSION['seller']['business_info_complete']) && $_SESSION['seller']['business_info_complete'] == 0 && !isset($_SESSION['business_info_skipped'])) {
+    header('location: business-information.php');
+    exit;
+}
 ?>
 
 <!DOCTYPE html>
