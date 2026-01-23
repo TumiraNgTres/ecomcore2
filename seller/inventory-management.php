@@ -30,7 +30,7 @@ $inventory_summary = $statement->fetchAll(PDO::FETCH_ASSOC);
 $warehouse_summary = null;
 $fulfillment_summary = null;
 foreach($inventory_summary as $summary) {
-    if($summary['location_type'] == 'seller_warehouse') {
+    if($summary['location_type'] == LOCATION_SELLER_WAREHOUSE) {
         $warehouse_summary = $summary;
     } else {
         $fulfillment_summary = $summary;
@@ -43,13 +43,17 @@ $statement = $pdo->prepare("SELECT
     tp.p_name,
     tp.p_featured_photo,
     tp.p_current_price,
-    tfc.center_name
+    tfc.center_name,
+    CASE 
+        WHEN tsi.location_type = ? THEN 'Seller Warehouse'
+        ELSE CONCAT('FC: ', tfc.center_name)
+    END as location_name
 FROM tbl_seller_inventory tsi
 JOIN tbl_product tp ON tsi.product_id = tp.p_id
-LEFT JOIN tbl_fulfillment_center tfc ON tsi.location_id = tfc.center_id AND tsi.location_type = 'fulfillment_center'
+LEFT JOIN tbl_fulfillment_center tfc ON tsi.location_id = tfc.center_id AND tsi.location_type = ?
 WHERE tsi.seller_id = ? AND tsi.quantity <= tsi.min_stock_level
 ORDER BY (tsi.quantity - tsi.min_stock_level) ASC, tp.p_name ASC");
-$statement->execute(array($seller_id));
+$statement->execute(array(LOCATION_SELLER_WAREHOUSE, LOCATION_FULFILLMENT_CENTER, $seller_id));
 $low_stock_products = $statement->fetchAll(PDO::FETCH_ASSOC);
 
 // Get all inventory with filters
@@ -60,25 +64,28 @@ $sql = "SELECT
     tp.p_current_price,
     tfc.center_name,
     CASE 
-        WHEN tsi.location_type = 'seller_warehouse' THEN 'Seller Warehouse'
+        WHEN tsi.location_type = ? THEN 'Seller Warehouse'
         ELSE CONCAT('FC: ', tfc.center_name)
     END as location_name
 FROM tbl_seller_inventory tsi
 JOIN tbl_product tp ON tsi.product_id = tp.p_id
-LEFT JOIN tbl_fulfillment_center tfc ON tsi.location_id = tfc.center_id AND tsi.location_type = 'fulfillment_center'
+LEFT JOIN tbl_fulfillment_center tfc ON tsi.location_id = tfc.center_id AND tsi.location_type = ?
 WHERE tsi.seller_id = ?";
 
-$params = array($seller_id);
+$params = array(LOCATION_SELLER_WAREHOUSE, LOCATION_FULFILLMENT_CENTER, $seller_id);
 
 if($location_filter == 'warehouse') {
-    $sql .= " AND tsi.location_type = 'seller_warehouse'";
+    $sql .= " AND tsi.location_type = ?";
+    $params[] = LOCATION_SELLER_WAREHOUSE;
 } elseif($location_filter == 'fulfillment') {
-    $sql .= " AND tsi.location_type = 'fulfillment_center'";
+    $sql .= " AND tsi.location_type = ?";
+    $params[] = LOCATION_FULFILLMENT_CENTER;
 }
 
 if($center_id > 0) {
-    $sql .= " AND tsi.location_id = ? AND tsi.location_type = 'fulfillment_center'";
+    $sql .= " AND tsi.location_id = ? AND tsi.location_type = ?";
     $params[] = $center_id;
+    $params[] = LOCATION_FULFILLMENT_CENTER;
 }
 
 $sql .= " ORDER BY tp.p_name ASC, tsi.location_type ASC";
@@ -88,9 +95,7 @@ $statement->execute($params);
 $inventory_list = $statement->fetchAll(PDO::FETCH_ASSOC);
 
 // Get fulfillment centers for filter
-$statement = $pdo->prepare("SELECT * FROM tbl_fulfillment_center WHERE center_status=1 ORDER BY center_name ASC");
-$statement->execute();
-$fulfillment_centers = $statement->fetchAll(PDO::FETCH_ASSOC);
+$fulfillment_centers = getFulfillmentCenters($pdo);
 ?>
 
 <?php

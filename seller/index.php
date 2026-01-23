@@ -85,6 +85,34 @@ $statement = $pdo->prepare("SELECT COUNT(DISTINCT product_id) as count
 $statement->execute(array($seller_id));
 $low_stock = $statement->fetch(PDO::FETCH_ASSOC);
 $total_low_stock = $low_stock['count'] ? $low_stock['count'] : 0;
+
+// Get orders by fulfillment status
+$statement = $pdo->prepare("SELECT 
+    SUM(CASE WHEN tp.fulfillment_status IS NULL OR tp.fulfillment_status = 'pending' THEN 1 ELSE 0 END) as pending_fulfillment,
+    SUM(CASE WHEN tp.fulfillment_status = 'processing' THEN 1 ELSE 0 END) as processing_orders,
+    SUM(CASE WHEN tp.fulfillment_status = 'packed' THEN 1 ELSE 0 END) as packed_orders,
+    SUM(CASE WHEN tp.fulfillment_status IN ('shipped', 'in_transit', 'out_for_delivery') THEN 1 ELSE 0 END) as shipped_orders,
+    SUM(CASE WHEN tp.is_late_shipment = 1 THEN 1 ELSE 0 END) as late_shipments
+FROM tbl_payment tp
+JOIN tbl_order tor ON tp.payment_id = tor.payment_id
+JOIN tbl_product tpr ON tor.product_id = tpr.p_id
+WHERE tpr.seller_id = ? AND tp.payment_status = 'Completed' AND tp.fulfillment_status != 'delivered'
+GROUP BY tpr.seller_id");
+$statement->execute(array($seller_id));
+$fulfillment_stats = $statement->fetch(PDO::FETCH_ASSOC);
+$pending_fulfillment = $fulfillment_stats['pending_fulfillment'] ?? 0;
+$processing_orders = $fulfillment_stats['processing_orders'] ?? 0;
+$packed_orders = $fulfillment_stats['packed_orders'] ?? 0;
+$shipped_orders = $fulfillment_stats['shipped_orders'] ?? 0;
+$late_shipments = $fulfillment_stats['late_shipments'] ?? 0;
+
+// Get today's shipments
+$statement = $pdo->prepare("SELECT COUNT(DISTINCT tos.shipping_id) as count
+FROM tbl_order_shipping tos
+WHERE tos.seller_id = ? AND DATE(tos.shipped_at) = CURDATE()");
+$statement->execute(array($seller_id));
+$today_shipments = $statement->fetch(PDO::FETCH_ASSOC);
+$total_today_shipments = $today_shipments['count'] ?? 0;
 ?>
 
 <section class="content">
@@ -218,11 +246,109 @@ $total_low_stock = $low_stock['count'] ? $low_stock['count'] : 0;
 
 		  </div>
 
-		  <!-- Fulfillment Metrics -->
+		  <!-- Order Fulfillment Status -->
 		  <div class="row">
 			<div class="col-md-12">
-				<h3 style="margin-top:20px;margin-bottom:15px;">Fulfillment Management</h3>
+				<h3 style="margin-top:20px;margin-bottom:15px;"><i class="fa fa-truck"></i> Order Fulfillment Status</h3>
 			</div>
+			
+			<div class="col-lg-3 col-xs-6">
+				<!-- small box -->
+				<div class="small-box bg-orange">
+				  <div class="inner">
+					<h3><?php echo $pending_fulfillment; ?></h3>
+  
+					<p>Pending Fulfillment</p>
+				  </div>
+				  <div class="icon">
+					<i class="ionicons ion-clock"></i>
+				  </div>
+				  <a href="fulfillment-management.php" class="small-box-footer">Process Orders <i class="fa fa-arrow-circle-right"></i></a>
+				</div>
+			  </div>
+			  
+			  <div class="col-lg-3 col-xs-6">
+				<!-- small box -->
+				<div class="small-box bg-light-blue">
+				  <div class="inner">
+					<h3><?php echo $processing_orders; ?></h3>
+  
+					<p>Processing</p>
+				  </div>
+				  <div class="icon">
+					<i class="ionicons ion-gear-b"></i>
+				  </div>
+				  <a href="fulfillment-management.php" class="small-box-footer">View Details <i class="fa fa-arrow-circle-right"></i></a>
+				</div>
+			  </div>
+			  
+			  <div class="col-lg-3 col-xs-6">
+				<!-- small box -->
+				<div class="small-box bg-navy">
+				  <div class="inner">
+					<h3><?php echo $packed_orders; ?></h3>
+  
+					<p>Packed & Ready</p>
+				  </div>
+				  <div class="icon">
+					<i class="ionicons ion-archive"></i>
+				  </div>
+				  <a href="fulfillment-management.php" class="small-box-footer">Ship Orders <i class="fa fa-arrow-circle-right"></i></a>
+				</div>
+			  </div>
+			  
+			  <div class="col-lg-3 col-xs-6">
+				<!-- small box -->
+				<div class="small-box bg-green">
+				  <div class="inner">
+					<h3><?php echo $shipped_orders; ?></h3>
+  
+					<p>In Transit</p>
+				  </div>
+				  <div class="icon">
+					<i class="ionicons ion-plane"></i>
+				  </div>
+				  <a href="fulfillment-management.php" class="small-box-footer">Track Shipments <i class="fa fa-arrow-circle-right"></i></a>
+				</div>
+			  </div>
+
+		  </div>
+
+		  <!-- Performance & Inventory -->
+		  <div class="row">
+			<div class="col-md-12">
+				<h3 style="margin-top:20px;margin-bottom:15px;"><i class="fa fa-dashboard"></i> Performance & Inventory</h3>
+			</div>
+			
+			<div class="col-lg-3 col-xs-6">
+				<!-- small box -->
+				<div class="small-box bg-red">
+				  <div class="inner">
+					<h3><?php echo $late_shipments; ?></h3>
+  
+					<p>Late Shipments</p>
+				  </div>
+				  <div class="icon">
+					<i class="ionicons ion-alert"></i>
+				  </div>
+				  <a href="fulfillment-management.php" class="small-box-footer">Take Action <i class="fa fa-arrow-circle-right"></i></a>
+				</div>
+			  </div>
+			  
+			  <div class="col-lg-3 col-xs-6">
+				<!-- small box -->
+				<div class="small-box bg-purple">
+				  <div class="inner">
+					<h3><?php echo $total_today_shipments; ?></h3>
+  
+					<p>Shipped Today</p>
+				  </div>
+				  <div class="icon">
+					<i class="ionicons ion-checkmark-circled"></i>
+				  </div>
+				  <a href="fulfillment-management.php" class="small-box-footer">View Reports <i class="fa fa-arrow-circle-right"></i></a>
+				</div>
+			  </div>
 			
 			<div class="col-lg-3 col-xs-6">
 				<!-- small box -->
@@ -230,12 +356,12 @@ $total_low_stock = $low_stock['count'] ? $low_stock['count'] : 0;
 				  <div class="inner">
 					<h3><?php echo number_format($total_fulfillment_inventory); ?></h3>
   
-					<p>FC Inventory</p>
+					<p>FC Inventory Units</p>
 				  </div>
 				  <div class="icon">
 					<i class="ionicons ion-ios-cart"></i>
 				  </div>
-				  <a href="inventory-management.php" class="small-box-footer">View Inventory <i class="fa fa-arrow-circle-right"></i></a>
+				  <a href="inventory-management.php" class="small-box-footer">Manage Inventory <i class="fa fa-arrow-circle-right"></i></a>
 				</div>
 			  </div>
 			  
@@ -265,7 +391,75 @@ $total_low_stock = $low_stock['count'] ? $low_stock['count'] : 0;
 				  <div class="icon">
 					<i class="ionicons ion-alert-circled"></i>
 				  </div>
-				  <a href="inventory-management.php#low-stock" class="small-box-footer">View Details <i class="fa fa-arrow-circle-right"></i></a>
+				  <a href="inventory-management.php#low-stock" class="small-box-footer">Restock Now <i class="fa fa-arrow-circle-right"></i></a>
+				</div>
+			  </div>
+			  
+			  <div class="col-lg-3 col-xs-6">
+				<!-- small box -->
+				<div class="small-box bg-blue">
+				  <div class="inner">
+					<h3><i class="fa fa-line-chart"></i></h3>
+  
+					<p>Sales Forecast</p>
+				  </div>
+				  <div class="icon">
+					<i class="ionicons ion-stats-bars"></i>
+				  </div>
+				  <a href="sales-forecast.php" class="small-box-footer">View Forecast <i class="fa fa-arrow-circle-right"></i></a>
+				</div>
+			  </div>
+
+		  </div>
+
+		  <!-- Fulfillment Tools -->
+		  <div class="row">
+			<div class="col-md-12">
+				<h3 style="margin-top:20px;margin-bottom:15px;"><i class="fa fa-cogs"></i> Fulfillment Tools</h3>
+			</div>
+			
+			<div class="col-lg-3 col-xs-6">
+				<!-- small box -->
+				<div class="small-box bg-aqua">
+				  <div class="inner">
+					<h3><?php echo $total_pending_shipments; ?></h3>
+  
+					<p>Inbound Shipments</p>
+				  </div>
+				  <div class="icon">
+					<i class="ionicons ion-paper-airplane"></i>
+				  </div>
+				  <a href="inventory-shipment.php" class="small-box-footer">Manage Shipments <i class="fa fa-arrow-circle-right"></i></a>
+				</div>
+			  </div>
+			  
+			  <div class="col-lg-3 col-xs-6">
+				<!-- small box -->
+				<div class="small-box bg-maroon">
+				  <div class="inner">
+					<h3><i class="fa fa-truck"></i></h3>
+  
+					<p>Shipping Channels</p>
+				  </div>
+				  <div class="icon">
+					<i class="ionicons ion-android-bus"></i>
+				  </div>
+				  <a href="shipping-channels.php" class="small-box-footer">Configure <i class="fa fa-arrow-circle-right"></i></a>
+				</div>
+			  </div>
+			  
+			  <div class="col-lg-3 col-xs-6">
+				<!-- small box -->
+				<div class="small-box bg-olive">
+				  <div class="inner">
+					<h3><i class="fa fa-cog"></i></h3>
+  
+					<p>Shipping Settings</p>
+				  </div>
+				  <div class="icon">
+					<i class="ionicons ion-settings"></i>
+				  </div>
+				  <a href="shipping-settings.php" class="small-box-footer">Manage Settings <i class="fa fa-arrow-circle-right"></i></a>
 				</div>
 			  </div>
 			  

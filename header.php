@@ -403,6 +403,9 @@ foreach ($result as $row) {
 									</li>
 								</ul>
 							</li>
+							<li class="dropdown-footer" style="padding: 10px; text-align: center; border-top: 1px solid #ddd;">
+								<a href="notifications.php" style="color: #e74c3c; font-weight: bold;">View all notifications</a>
+							</li>
 						</ul>
 					</div>
 				</div>

@@ -22,7 +22,8 @@ $action = $_GET['action'] ?? 'fetch';
 switch ($action) {
     case 'fetch':
         $limit = isset($_GET['limit']) ? (int)$_GET['limit'] : 10;
-        $notifications = $notificationManager->getNotifications('customer', $customerId, $limit);
+        $offset = isset($_GET['offset']) ? (int)$_GET['offset'] : 0;
+        $notifications = $notificationManager->getNotifications('customer', $customerId, $limit, $offset);
         $unreadCount = $notificationManager->getUnreadCount('customer', $customerId);
         
         $formattedNotifications = array_map(function($notif) {

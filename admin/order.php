@@ -148,6 +148,7 @@ if($success_message != '') {
                     </th>
                     <th>Paid Amount</th>
                     <th>Payment Status</th>
+                    <th>Fulfillment</th>
                     <th>Shipping Status</th>
 			        <th>Action</th>
 			    </tr>
@@ -282,6 +283,51 @@ if($success_message != '') {
                                     <?php
                                 }
                             ?>
+                        </td>
+                        <td>
+                            <?php 
+                            // Fulfillment status display
+                            $fulfillment_status = $row['fulfillment_status'] ?? 'pending';
+                            $status_class = 'default';
+                            $status_icon = 'clock-o';
+                            
+                            switch($fulfillment_status) {
+                                case 'processing':
+                                    $status_class = 'info';
+                                    $status_icon = 'cogs';
+                                    break;
+                                case 'packed':
+                                    $status_class = 'primary';
+                                    $status_icon = 'archive';
+                                    break;
+                                case 'shipped':
+                                    $status_class = 'success';
+                                    $status_icon = 'truck';
+                                    break;
+                                case 'delivered':
+                                    $status_class = 'success';
+                                    $status_icon = 'check-circle';
+                                    break;
+                                default:
+                                    $status_class = 'warning';
+                                    $status_icon = 'clock-o';
+                            }
+                            ?>
+                            <span class="label label-<?php echo $status_class; ?>">
+                                <i class="fa fa-<?php echo $status_icon; ?>"></i> 
+                                <?php echo ucfirst($fulfillment_status); ?>
+                            </span>
+                            <?php if(isset($row['is_late_shipment']) && $row['is_late_shipment']): ?>
+                                <br><span class="label label-danger" style="margin-top:3px;">LATE</span>
+                            <?php endif; ?>
+                            
+                            <?php if(!empty($row['awb_number'])): ?>
+                                <br><small><strong>AWB:</strong> <?php echo htmlspecialchars($row['awb_number']); ?></small>
+                            <?php endif; ?>
+                            
+                            <?php if(!empty($row['estimated_delivery_date'])): ?>
+                                <br><small><strong>EDT:</strong> <?php echo date('M d', strtotime($row['estimated_delivery_date'])); ?></small>
+                            <?php endif; ?>
                         </td>
                         <td>
                             <?php echo $row['shipping_status']; ?>

@@ -11,9 +11,7 @@ $error_message = '';
 $success_message = '';
 
 // Get all fulfillment centers
-$statement = $pdo->prepare("SELECT * FROM tbl_fulfillment_center WHERE center_status=1 ORDER BY center_name ASC");
-$statement->execute();
-$fulfillment_centers = $statement->fetchAll(PDO::FETCH_ASSOC);
+$fulfillment_centers = getFulfillmentCenters($pdo);
 
 // Get seller's inventory at each fulfillment center
 $statement = $pdo->prepare("SELECT 
@@ -22,11 +20,11 @@ $statement = $pdo->prepare("SELECT
     COUNT(DISTINCT tsi.product_id) as product_count,
     SUM(tsi.quantity) as total_quantity
 FROM tbl_fulfillment_center tfc
-LEFT JOIN tbl_seller_inventory tsi ON tfc.center_id = tsi.location_id AND tsi.seller_id = ? AND tsi.location_type = 'fulfillment_center'
+LEFT JOIN tbl_seller_inventory tsi ON tfc.center_id = tsi.location_id AND tsi.seller_id = ? AND tsi.location_type = ?
 WHERE tfc.center_status = 1
 GROUP BY tfc.center_id, tfc.center_name
 ORDER BY tfc.center_name ASC");
-$statement->execute(array($seller_id));
+$statement->execute(array($seller_id, LOCATION_FULFILLMENT_CENTER));
 $center_inventory = $statement->fetchAll(PDO::FETCH_ASSOC);
 
 // Create a lookup array for inventory data

@@ -197,6 +197,9 @@ if(!isset($_SESSION['seller'])) {
 										</li>
 									</ul>
 								</li>
+								<li class="footer" style="border-top: 1px solid #ddd;">
+									<a href="notifications.php" style="display: block; padding: 10px; text-align: center; color: #008d4c;">View all notifications</a>
+								</li>
 							</ul>
 						</li>
 						<!-- Spacer -->
@@ -239,7 +242,7 @@ if(!isset($_SESSION['seller'])) {
 
                     <li class="treeview <?php if( ($cur_page == 'shop.php') ) {echo 'active';} ?>">
                         <a href="shop.php">
-                            <i class="fa fa-store"></i> <span>Shop Management</span>
+                            <i class="fa fa-shopping-cart"></i> <span>Shop Management</span>
                         </a>
                     </li>
 
@@ -261,22 +264,34 @@ if(!isset($_SESSION['seller'])) {
                         </a>
                     </li>
 
-                    <li class="treeview <?php if( ($cur_page == 'fulfillment-center.php') || ($cur_page == 'inventory-management.php') || ($cur_page == 'inventory-shipment.php') || ($cur_page == 'inventory-shipment-add.php') || ($cur_page == 'inventory-shipment-view.php') || ($cur_page == 'sales-forecast.php') ) {echo 'active';} ?>">
+                    <li class="treeview <?php if( ($cur_page == 'fulfillment-management.php') || ($cur_page == 'sales-forecast.php') || ($cur_page == 'shipping-settings.php') || ($cur_page == 'shipping-channels.php') || ($cur_page == 'fulfillment-center.php') || ($cur_page == 'fulfillment-inventory-init.php') || ($cur_page == 'inventory-management.php') ||($cur_page == 'inventory-shipment.php')) {echo 'active';} ?>">
                         <a href="#">
-                            <i class="fa fa-warehouse"></i> <span>Fulfillment Management</span>
+                            <i class="fa fa-truck"></i> <span>Fulfillment & Shipping</span>
                             <span class="pull-right-container">
                                 <i class="fa fa-angle-left pull-right"></i>
                             </span>
                         </a>
                         <ul class="treeview-menu">
-                            <li <?php if($cur_page == 'fulfillment-center.php') {echo 'class="active"';} ?>>
-                                <a href="fulfillment-center.php"><i class="fa fa-circle-o"></i> Fulfillment Centers</a>
+                            <li <?php if($cur_page == 'fulfillment-management.php') {echo 'class="active"';} ?>>
+                                <a href="fulfillment-management.php"><i class="fa fa-circle-o"></i> Order Fulfillment</a>
                             </li>
-                            <li <?php if($cur_page == 'inventory-management.php') {echo 'class="active"';} ?>>
+                            <li <?php if($cur_page == 'shipping-settings.php') {echo 'class="active"';} ?>>
+                                <a href="shipping-settings.php"><i class="fa fa-circle-o"></i> Shipping Settings (DTS)</a>
+                            </li>
+                            <li <?php if($cur_page == 'shipping-channels.php') {echo 'class="active"';} ?>>
+                                <a href="shipping-channels.php"><i class="fa fa-circle-o"></i> Shipping Channels</a>
+                            </li>
+							<li <?php if($cur_page == 'fulfillment-center.php') {echo 'class="active"';} ?>>
+                                <a href="fulfillment-center.php"><i class="fa fa-circle-o"></i> Fulfillment Center</a>
+                            </li>	
+							<li <?php if($cur_page == 'fulfillment-inventory-init.php') {echo 'class="active"';} ?>>
+                                <a href="fulfillment-inventory-init.php"><i class="fa fa-circle-o"></i> Inventory Initialization</a>
+                            </li>
+							<li <?php if($cur_page == 'inventory-management.php') {echo 'class="active"';} ?>>
                                 <a href="inventory-management.php"><i class="fa fa-circle-o"></i> Inventory Management</a>
                             </li>
-                            <li <?php if( ($cur_page == 'inventory-shipment.php') || ($cur_page == 'inventory-shipment-add.php') || ($cur_page == 'inventory-shipment-view.php') ) {echo 'class="active"';} ?>>
-                                <a href="inventory-shipment.php"><i class="fa fa-circle-o"></i> Shipments</a>
+							<li <?php if($cur_page == 'inventory-shipment.php') {echo 'class="active"';} ?>>
+                                <a href="inventory-shipment.php"><i class="fa fa-circle-o"></i> Inventory Shipment</a>
                             </li>
                             <li <?php if($cur_page == 'sales-forecast.php') {echo 'class="active"';} ?>>
                                 <a href="sales-forecast.php"><i class="fa fa-circle-o"></i> Sales Forecast</a>

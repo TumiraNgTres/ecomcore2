@@ -68,14 +68,91 @@ function getStockStatusText($quantity, $minLevel, $reorderPoint) {
 }
 
 /**
- * Safely output alert messages using JavaScript
- * Prevents XSS by using json_encode for proper escaping
+ * Safely output alert messages using HTML
+ * Prevents XSS and provides better UX than JavaScript alerts
  * @param string $message The message to display
- * @param string $type 'error' or 'success'
+ * @param string $type 'error', 'success', 'warning', or 'info'
  */
 function outputSafeAlert($message, $type = 'info') {
     if (!empty($message)) {
-        echo "<script>alert(" . json_encode(strip_tags($message)) . ")</script>";
+        $alertClass = 'alert-info';
+        $icon = 'fa-info-circle';
+        
+        switch($type) {
+            case 'error':
+            case 'danger':
+                $alertClass = 'alert-danger';
+                $icon = 'fa-times-circle';
+                break;
+            case 'success':
+                $alertClass = 'alert-success';
+                $icon = 'fa-check-circle';
+                break;
+            case 'warning':
+                $alertClass = 'alert-warning';
+                $icon = 'fa-exclamation-triangle';
+                break;
+        }
+        
+        echo '<div class="alert ' . $alertClass . ' alert-dismissible">';
+        echo '<button type="button" class="close" data-dismiss="alert" aria-hidden="true">×</button>';
+        echo '<i class="icon fa ' . $icon . '"></i> ';
+        echo strip_tags($message, '<br><strong><em><u><a>');
+        echo '</div>';
+    }
+}
+
+/**
+ * Get all active fulfillment centers
+ * @param PDO $pdo Database connection
+ * @return array Array of fulfillment center records
+ */
+function getFulfillmentCenters($pdo) {
+    $stmt = $pdo->prepare("SELECT * FROM tbl_fulfillment_center WHERE center_status=1 ORDER BY center_name ASC");
+    $stmt->execute();
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/**
+ * Get seller's products with inventory information
+ * @param PDO $pdo Database connection
+ * @param int $sellerId Seller ID
+ * @param string|null $locationType Optional location type filter
+ * @return array Array of product records with inventory data
+ */
+function getSellerProducts($pdo, $sellerId, $locationType = null) {
+    $sql = "SELECT DISTINCT
+        tp.p_id,
+        tp.p_name,
+        tp.p_featured_photo,
+        tp.p_current_price,
+        COALESCE(SUM(CASE WHEN tsi.location_type = ? THEN tsi.quantity ELSE 0 END), 0) as warehouse_qty,
+        COALESCE(SUM(CASE WHEN tsi.location_type = ? THEN tsi.quantity ELSE 0 END), 0) as fc_qty
+    FROM tbl_product tp
+    LEFT JOIN tbl_seller_inventory tsi ON tp.p_id = tsi.product_id AND tsi.seller_id = ?
+    WHERE tp.seller_id = ?
+    GROUP BY tp.p_id
+    ORDER BY tp.p_name ASC";
+    
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([LOCATION_SELLER_WAREHOUSE, LOCATION_FULFILLMENT_CENTER, $sellerId, $sellerId]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+/**
+ * Format inventory location for display
+ * @param string $locationType Location type constant
+ * @param string|null $locationName Optional location name (e.g., FC name)
+ * @return string Formatted location string
+ */
+function formatInventoryLocation($locationType, $locationName = null) {
+    switch ($locationType) {
+        case LOCATION_SELLER_WAREHOUSE:
+            return 'Seller Warehouse';
+        case LOCATION_FULFILLMENT_CENTER:
+            return $locationName ?? 'Fulfillment Center';
+        default:
+            return ucwords(str_replace('_', ' ', $locationType));
     }
 }
 
@@ -88,12 +165,23 @@ function outputSafeAlert($message, $type = 'info') {
  * @return array ['valid' => bool, 'available' => int, 'message' => string]
  */
 function validateInventoryTransfer($pdo, $sellerId, $productId, $quantity) {
+    // First check if inventory record exists
     $stmt = $pdo->prepare("SELECT quantity FROM tbl_seller_inventory 
         WHERE seller_id = ? AND product_id = ? AND location_type = ?");
     $stmt->execute([$sellerId, $productId, LOCATION_SELLER_WAREHOUSE]);
     $result = $stmt->fetch(PDO::FETCH_ASSOC);
     
-    $available = $result ? (int)$result['quantity'] : 0;
+    if ($result) {
+        // Inventory system is being used for this product
+        $available = (int)$result['quantity'];
+    } else {
+        // Fallback to legacy product quantity if inventory not initialized
+        $stmt = $pdo->prepare("SELECT p_qty FROM tbl_product 
+            WHERE p_id = ? AND seller_id = ?");
+        $stmt->execute([$productId, $sellerId]);
+        $product = $stmt->fetch(PDO::FETCH_ASSOC);
+        $available = $product ? (int)$product['p_qty'] : 0;
+    }
     
     if ($available < $quantity) {
         return [

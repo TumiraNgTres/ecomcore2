@@ -118,6 +118,7 @@ if(isset($_POST['form_receive'])) {
                         $inventory_updated = true;
                         
                         // Add to fulfillment center inventory
+                        // NOTE: Warehouse was already deducted when shipment was created
                         updateInventoryQuantity(
                             $pdo, 
                             $seller_id, 
@@ -125,16 +126,6 @@ if(isset($_POST['form_receive'])) {
                             LOCATION_FULFILLMENT_CENTER, 
                             $shipment['fulfillment_center_id'], 
                             $delta
-                        );
-                        
-                        // Deduct from seller warehouse inventory
-                        updateInventoryQuantity(
-                            $pdo, 
-                            $seller_id, 
-                            $product_id, 
-                            LOCATION_SELLER_WAREHOUSE, 
-                            null, 
-                            -$delta
                         );
                     }
                     

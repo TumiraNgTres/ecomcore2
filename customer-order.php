@@ -500,6 +500,78 @@ if(isset($_SESSION['order_flash_error'])) {
                                         </div>
                                     </div>
 
+                                    <?php 
+                                    // Shipping tracking info section
+                                    $showTrackingInfo = !empty($order['awb_number']) || 
+                                                        (!empty($order['fulfillment_status']) && $order['fulfillment_status'] != 'pending') ||
+                                                        !empty($order['estimated_delivery_date']);
+                                    
+                                    if($showTrackingInfo): 
+                                        // Get shipping channel info
+                                        $shippingChannel = null;
+                                        if(!empty($order['shipping_channel_id'])) {
+                                            $channelStmt = $pdo->prepare("SELECT * FROM tbl_shipping_channels WHERE channel_id = ?");
+                                            $channelStmt->execute([$order['shipping_channel_id']]);
+                                            $shippingChannel = $channelStmt->fetch(PDO::FETCH_ASSOC);
+                                        }
+                                    ?>
+                                    <div class="shipping-tracking-section" style="background: #f8f9fa; padding: 15px; border-radius: 6px; margin: 10px 0;">
+                                        <h5 style="margin: 0 0 10px 0; font-size: 14px; color: #333;"><i class="fa fa-truck"></i> Shipping Information</h5>
+                                        
+                                        <div style="display: flex; flex-wrap: wrap; gap: 20px;">
+                                            <?php if(!empty($order['awb_number'])): ?>
+                                            <div>
+                                                <strong style="font-size: 12px; color: #666;">Tracking Number (AWB)</strong><br>
+                                                <code style="font-size: 14px; padding: 5px 10px; background: #fff; border: 1px solid #ddd; border-radius: 4px; display: inline-block; margin-top: 5px;">
+                                                    <?php echo htmlspecialchars($order['awb_number']); ?>
+                                                </code>
+                                                <button type="button" class="btn btn-xs btn-default copy-awb-btn" 
+                                                        data-awb="<?php echo htmlspecialchars($order['awb_number']); ?>"
+                                                        style="margin-left: 5px;" title="Copy tracking number">
+                                                    <i class="fa fa-copy"></i>
+                                                </button>
+                                                <?php if($shippingChannel && !empty($shippingChannel['channel_tracking_url'])): ?>
+                                                    <a href="<?php echo str_replace('{tracking_number}', urlencode($order['awb_number']), $shippingChannel['channel_tracking_url']); ?>" 
+                                                       target="_blank" class="btn btn-xs btn-info" style="margin-left: 5px;">
+                                                        <i class="fa fa-external-link"></i> Track Package
+                                                    </a>
+                                                <?php endif; ?>
+                                            </div>
+                                            <?php endif; ?>
+                                            
+                                            <?php if($shippingChannel): ?>
+                                            <div>
+                                                <strong style="font-size: 12px; color: #666;">Courier</strong><br>
+                                                <span style="font-size: 14px; margin-top: 5px; display: inline-block;">
+                                                    <?php echo htmlspecialchars($shippingChannel['channel_name']); ?>
+                                                </span>
+                                            </div>
+                                            <?php endif; ?>
+                                            
+                                            <?php if(!empty($order['estimated_delivery_date'])): ?>
+                                            <div>
+                                                <strong style="font-size: 12px; color: #666;">Estimated Delivery</strong><br>
+                                                <span style="font-size: 14px; margin-top: 5px; display: inline-block; color: #28a745; font-weight: 600;">
+                                                    <i class="fa fa-calendar"></i> <?php echo date('F d, Y', strtotime($order['estimated_delivery_date'])); ?>
+                                                </span>
+                                            </div>
+                                            <?php endif; ?>
+                                            
+                                            <?php 
+                                            $fulfillment_status = $order['fulfillment_status'] ?? 'pending';
+                                            if($fulfillment_status != 'pending'):
+                                            ?>
+                                            <div>
+                                                <strong style="font-size: 12px; color: #666;">Fulfillment Status</strong><br>
+                                                <span class="status-badge status-<?php echo ($fulfillment_status == 'shipped' || $fulfillment_status == 'delivered') ? 'complete' : 'ship'; ?>" style="margin-top: 5px;">
+                                                    <?php echo ucfirst($fulfillment_status); ?>
+                                                </span>
+                                            </div>
+                                            <?php endif; ?>
+                                        </div>
+                                    </div>
+                                    <?php endif; ?>
+
                                     <?php if(isset($order_groups[$paymentId])): ?>
                                         <?php foreach ($order_groups[$paymentId] as $sellerKey => $group): 
                                             $modalId = 'contactModal-'.$order['id'].'-'.$sellerKey;
@@ -727,5 +799,42 @@ if(isset($_SESSION['order_flash_error'])) {
         </div>
     </div>
 </div>
+
+<script>
+// Copy AWB tracking number functionality
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.copy-awb-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var awb = this.getAttribute('data-awb');
+            if(navigator.clipboard) {
+                navigator.clipboard.writeText(awb).then(function() {
+                    alert('Tracking number copied to clipboard!');
+                }).catch(function(err) {
+                    console.error('Failed to copy: ', err);
+                    // Fallback for older browsers
+                    var textArea = document.createElement("textarea");
+                    textArea.value = awb;
+                    document.body.appendChild(textArea);
+                    textArea.focus();
+                    textArea.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(textArea);
+                    alert('Tracking number copied to clipboard!');
+                });
+            } else {
+                // Fallback for older browsers
+                var textArea = document.createElement("textarea");
+                textArea.value = awb;
+                document.body.appendChild(textArea);
+                textArea.focus();
+                textArea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textArea);
+                alert('Tracking number copied to clipboard!');
+            }
+        });
+    });
+});
+</script>
 
 <?php require_once('footer.php'); ?>

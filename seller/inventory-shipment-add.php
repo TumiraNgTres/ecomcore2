@@ -11,9 +11,7 @@ $error_message = '';
 $success_message = '';
 
 // Get fulfillment centers
-$statement = $pdo->prepare("SELECT * FROM tbl_fulfillment_center WHERE center_status=1 ORDER BY center_name ASC");
-$statement->execute();
-$fulfillment_centers = $statement->fetchAll(PDO::FETCH_ASSOC);
+$fulfillment_centers = getFulfillmentCenters($pdo);
 
 // Get seller's products with warehouse inventory
 $statement = $pdo->prepare("SELECT 
@@ -23,10 +21,10 @@ $statement = $pdo->prepare("SELECT
     tp.p_current_price,
     COALESCE(tsi.quantity, tp.p_qty, 0) as available_quantity
 FROM tbl_product tp
-LEFT JOIN tbl_seller_inventory tsi ON tp.p_id = tsi.product_id AND tsi.seller_id = ? AND tsi.location_type = 'seller_warehouse'
+LEFT JOIN tbl_seller_inventory tsi ON tp.p_id = tsi.product_id AND tsi.seller_id = ? AND tsi.location_type = ?
 WHERE tp.seller_id = ? AND tp.p_is_active = 1
 ORDER BY tp.p_name ASC");
-$statement->execute(array($seller_id, $seller_id));
+$statement->execute(array($seller_id, LOCATION_SELLER_WAREHOUSE, $seller_id));
 $products = $statement->fetchAll(PDO::FETCH_ASSOC);
 
 // Pre-selected center from query string
@@ -101,14 +99,26 @@ if(isset($_POST['form1'])) {
             
             $shipment_id = $pdo->lastInsertId();
             
-            // Add shipment items
+            // Add shipment items and deduct from warehouse inventory
             foreach($_POST['product_id'] as $key => $product_id) {
                 $quantity = (int)$_POST['quantity'][$key];
                 
                 if($quantity > 0) {
+                    // Insert shipment item
                     $statement = $pdo->prepare("INSERT INTO tbl_fulfillment_shipment_item 
                         (shipment_id, product_id, quantity) VALUES (?, ?, ?)");
                     $statement->execute(array($shipment_id, $product_id, $quantity));
+                    
+                    // Deduct from warehouse inventory immediately
+                    // This prevents overselling stock that's in transit
+                    updateInventoryQuantity(
+                        $pdo,
+                        $seller_id,
+                        $product_id,
+                        LOCATION_SELLER_WAREHOUSE,
+                        null,
+                        -$quantity  // Negative to deduct
+                    );
                 }
             }
             

@@ -93,7 +93,7 @@ outputSafeAlert($success_message, 'success');
 							<h4><i class="icon fa fa-warning"></i> Inventory Initialization Required</h4>
 							<p>You have <strong><?php echo $needs_init['count']; ?></strong> product(s) that need inventory records initialized.</p>
 							<p>This will create inventory records in your seller warehouse for all products that don't have them yet.</p>
-							<p><strong>Note:</strong> This will use the current product quantity (p_qty) as the initial warehouse stock.</p>
+							<p><strong>Note:</strong> This will use the current product quantity as the initial warehouse stock.</p>
 						</div>
 						
 						<form method="post" action="">

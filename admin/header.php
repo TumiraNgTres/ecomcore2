@@ -83,6 +83,9 @@ if(!isset($_SESSION['user'])) {
 										</li>
 									</ul>
 								</li>
+								<li class="footer" style="border-top: 1px solid #ddd;">
+									<a href="notifications.php" style="display: block; padding: 10px; text-align: center; color: #3c8dbc;">View all notifications</a>
+								</li>
 							</ul>
 						</li>
 						<!-- Spacer -->
@@ -166,6 +169,12 @@ if(!isset($_SESSION['user'])) {
                     <li class="treeview <?php if( ($cur_page == 'return-refund-cancel.php') || ($cur_page == 'return-refund-cancel-edit.php') ) {echo 'active';} ?>">
                         <a href="return-refund-cancel.php">
                             <i class="fa fa-undo"></i> <span>Return/Refund/Cancel</span>
+                        </a>
+                    </li>
+
+                    <li class="treeview <?php if( ($cur_page == 'fulfillment-monitor.php') ) {echo 'active';} ?>">
+                        <a href="fulfillment-monitor.php">
+                            <i class="fa fa-truck"></i> <span>Fulfillment Monitor</span>
                         </a>
                     </li>
 
