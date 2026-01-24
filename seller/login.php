@@ -39,8 +39,10 @@ if(isset($_POST['form1'])) {
                 $row_password = $row['seller_password'];
             }
             
-            if($seller_status == 0) {
-                $error_message .= 'Your account is not active. Please contact administrator.';
+            if(isset($row['seller_token']) && !empty($row['seller_token'])) {
+                $error_message .= 'Please verify your email first. Check your inbox for the verification link.';
+            } elseif($seller_status == 0) {
+                $error_message .= 'Your account is pending admin approval. Please wait for approval notification.';
             } else {
                 if(password_verify($seller_password, $row_password)) {
                     // Password verified, check if 2FA is enabled

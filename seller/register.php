@@ -5,6 +5,11 @@ include("inc/config.php");
 include("../admin/inc/CSRF_Protect.php");
 include("../admin/inc/CaptchaVerify.php");
 
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception;
+
+require '../vendor/autoload.php';
+
 $csrf = new CSRF_Protect();
 $error_message = '';
 $success_message = '';
@@ -76,22 +81,86 @@ if(isset($_POST['form1'])) {
         $seller_email = strip_tags($_POST['seller_email']);
         $seller_password = password_hash($_POST['seller_password'], PASSWORD_DEFAULT);
         $seller_phone = strip_tags($_POST['seller_phone']);
+        $seller_token = md5(time() . $seller_email . rand(1000, 9999));
         
-        // Insert new seller (status = 0 for pending approval)
-        $statement = $pdo->prepare("INSERT INTO tbl_seller (seller_name, seller_email, seller_password, seller_phone, seller_status) VALUES (?, ?, ?, ?, ?)");
-        $statement->execute(array($seller_name, $seller_email, $seller_password, $seller_phone, 0));
+        // Insert new seller (status = 0 for pending email verification)
+        $statement = $pdo->prepare("INSERT INTO tbl_seller (seller_name, seller_email, seller_password, seller_phone, seller_status, seller_token) VALUES (?, ?, ?, ?, ?, ?)");
+        $statement->execute(array($seller_name, $seller_email, $seller_password, $seller_phone, 0, $seller_token));
+        
+        $newSellerId = $pdo->lastInsertId();
         
         // Notify admin about new seller registration
         try {
             include_once('../admin/inc/NotificationManager.php');
             $notificationManager = new NotificationManager($pdo);
-            $newSellerId = $pdo->lastInsertId();
             $notificationManager->notifyAdminNewSeller($seller_name, $newSellerId);
         } catch (Exception $e) {
             error_log('Notification Error: ' . $e->getMessage());
         }
         
-        $success_message = 'Registration successful! Your account is pending approval. You will be notified once approved.';
+        // Send verification email
+        $email_sent = false;
+        $verify_link = BASE_URL . 'seller/verify.php?email=' . urlencode($seller_email) . '&token=' . $seller_token;
+        
+        try {
+            $mail = new PHPMailer(true);
+            
+            // Server settings
+            $mail->isSMTP();
+            $mail->Host       = defined('SMTP_HOST') ? SMTP_HOST : 'smtp.gmail.com';
+            $mail->SMTPAuth   = true;
+            $mail->Username   = defined('SMTP_USER') ? SMTP_USER : '';
+            $mail->Password   = defined('SMTP_PASS') ? SMTP_PASS : '';
+            if(defined('SMTP_SECURE') && SMTP_SECURE === 'ssl'){
+                $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
+            } elseif(defined('SMTP_SECURE') && SMTP_SECURE === 'tls'){
+                $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+            }
+            $mail->Port = defined('SMTP_PORT') ? SMTP_PORT : 587;
+            $mail->SMTPDebug = 0;
+            
+            // Recipients
+            $fromAddress = defined('MAIL_FROM') ? MAIL_FROM : 'noreply@yoursite.com';
+            $fromName = defined('MAIL_FROM_NAME') ? MAIL_FROM_NAME : 'ECommerceCore2';
+            $mail->setFrom($fromAddress, $fromName);
+            $mail->addAddress($seller_email);
+            
+            // Content
+            $mail->isHTML(true);
+            $mail->Subject = 'Verify Your Seller Account - ECommerceCore2';
+            $mail->Body = '
+                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+                    <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center;">
+                        <h1 style="margin: 0;">Welcome to ECommerceCore2!</h1>
+                    </div>
+                    <div style="padding: 30px; background: #f9f9f9;">
+                        <p>Hello <strong>' . htmlspecialchars($seller_name) . '</strong>,</p>
+                        <p>Thank you for registering as a seller! To activate your account, please click the verification link below:</p>
+                        <div style="text-align: center; margin: 30px 0;">
+                            <a href="' . $verify_link . '" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 15px 30px; text-decoration: none; border-radius: 5px; display: inline-block;">Verify My Account</a>
+                        </div>
+                        <p>Or copy and paste this link in your browser:</p>
+                        <p style="background: #fff; padding: 10px; border: 1px solid #ddd; word-break: break-all;">' . $verify_link . '</p>
+                        <p style="color: #666; margin-top: 30px;"><strong>Note:</strong> After email verification, your account will be reviewed by our team. You will be notified once approved.</p>
+                    </div>
+                    <div style="text-align: center; padding: 20px; color: #666; font-size: 12px;">
+                        <p>This is an automated message. Please do not reply.</p>
+                    </div>
+                </div>';
+            $mail->AltBody = "Hello {$seller_name},\n\nThank you for registering as a seller!\n\nPlease verify your email by clicking this link:\n{$verify_link}\n\nAfter email verification, your account will be reviewed by our team.";
+            
+            $mail->send();
+            $email_sent = true;
+            
+        } catch (Exception $e) {
+            error_log('Seller Verification Email Error: ' . $e->getMessage());
+        }
+        
+        if ($email_sent) {
+            $success_message = 'Registration successful! <strong>Please check your email and click the verification link to activate your account.</strong> After verification, your account will be reviewed by our team.';
+        } else {
+            $success_message = 'Registration successful! Your account is pending approval. You will be notified once approved.';
+        }
     }
 }
 ?>
