@@ -10,6 +10,12 @@ foreach ($result as $row) {
 ?>
 
 <?php
+
+// Load PHPMailer
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception;
+require_once('vendor/autoload.php');
+
 if(isset($_POST['form1'])) {
 
     $csrf->verifyRequest();
@@ -49,19 +55,47 @@ if(isset($_POST['form1'])) {
         $statement = $pdo->prepare("UPDATE tbl_customer SET cust_token=?,cust_timestamp=? WHERE cust_email=?");
         $statement->execute(array($token,$now,strip_tags($_POST['cust_email'])));
         
-        $message = '<p>'.LANG_VALUE_142.'<br> <a href="'.BASE_URL.'reset-password.php?email='.$_POST['cust_email'].'&token='.$token.'">Click here</a>';
+        $resetLink = BASE_URL.'reset-password.php?email='.urlencode($_POST['cust_email']).'&token='.$token;
+        $message = '<p>'.LANG_VALUE_142.'<br> <a href="'.$resetLink.'">Click here</a></p>';
         
-        $to      = $_POST['cust_email'];
-        $subject = LANG_VALUE_143;
-        $headers = "From: noreply@" . BASE_URL . "\r\n" .
-                   "Reply-To: noreply@" . BASE_URL . "\r\n" .
-                   "X-Mailer: PHP/" . phpversion() . "\r\n" . 
-                   "MIME-Version: 1.0\r\n" . 
-                   "Content-Type: text/html; charset=ISO-8859-1\r\n";
-
-        mail($to, $subject, $message, $headers);
-
-        $success_message = $forget_password_message;
+        // Send email using PHPMailer with SMTP
+        try {
+            $mail = new PHPMailer(true);
+            
+            // Server settings
+            $mail->isSMTP();
+            $mail->Host       = defined('SMTP_HOST') ? SMTP_HOST : 'smtp.gmail.com';
+            $mail->SMTPAuth   = true;
+            $mail->Username   = defined('SMTP_USER') ? SMTP_USER : '';
+            $mail->Password   = defined('SMTP_PASS') ? SMTP_PASS : '';
+            
+            if (defined('SMTP_SECURE') && SMTP_SECURE === 'ssl') {
+                $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS;
+            } elseif (defined('SMTP_SECURE') && SMTP_SECURE === 'tls') {
+                $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
+            }
+            
+            $mail->Port = defined('SMTP_PORT') ? SMTP_PORT : 587;
+            
+            // Recipients
+            $fromAddress = defined('MAIL_FROM') ? MAIL_FROM : 'noreply@yoursite.com';
+            $fromName = defined('MAIL_FROM_NAME') ? MAIL_FROM_NAME : 'ECommerceCore2';
+            $mail->setFrom($fromAddress, $fromName);
+            $mail->addAddress($_POST['cust_email']);
+            
+            // Content
+            $mail->isHTML(true);
+            $mail->Subject = LANG_VALUE_143;
+            $mail->Body    = $message;
+            $mail->AltBody = strip_tags(str_replace('<br>', "\n", $message));
+            
+            $mail->send();
+            $success_message = $forget_password_message;
+            
+        } catch (Exception $e) {
+            error_log("Forget Password Email Error: " . $e->getMessage());
+            $error_message = "Failed to send reset email. Please try again later.";
+        }
     }
 }
 ?>

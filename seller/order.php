@@ -35,73 +35,73 @@ if(isset($_POST['form1'])) {
         $message_text = strip_tags($_POST['message_text']);
 
         // Getting Customer Email Address
-        $statement = $pdo->prepare("SELECT * FROM tbl_customer WHERE cust_id=?");
-        $statement->execute(array($_POST['cust_id']));
-        $result = $statement->fetchAll(PDO::FETCH_ASSOC);                            
-        foreach ($result as $row) {
-            $cust_email = $row['cust_email'];
+        $stmt_cust = $pdo->prepare("SELECT * FROM tbl_customer WHERE cust_id=?");
+        $stmt_cust->execute(array($_POST['cust_id']));
+        $cust_result = $stmt_cust->fetchAll(PDO::FETCH_ASSOC);                            
+        foreach ($cust_result as $cust_row) {
+            $cust_email = $cust_row['cust_email'];
         }
 
         // Getting Seller Email Address
         $seller_email = $_SESSION['seller']['seller_email'];
 
         $order_detail = '';
-        $statement = $pdo->prepare("SELECT * FROM tbl_payment WHERE payment_id=?");
-        $statement->execute(array($_POST['payment_id']));
-        $result = $statement->fetchAll(PDO::FETCH_ASSOC);                            
-        foreach ($result as $row) {
+        $stmt_pay = $pdo->prepare("SELECT * FROM tbl_payment WHERE payment_id=?");
+        $stmt_pay->execute(array($_POST['payment_id']));
+        $pay_result = $stmt_pay->fetchAll(PDO::FETCH_ASSOC);                            
+        foreach ($pay_result as $pay_row) {
         	
-        	if($row['payment_method'] == 'PayPal'):
+        	if($pay_row['payment_method'] == 'PayPal'):
         		$payment_details = '
-Transaction Id: '.$row['txnid'].'<br>
+Transaction Id: '.$pay_row['txnid'].'<br>
         		';
-        	elseif($row['payment_method'] == 'Stripe'):
+        	elseif($pay_row['payment_method'] == 'Stripe'):
 				$payment_details = '
-Transaction Id: '.$row['txnid'].'<br>
-Card number: '.$row['card_number'].'<br>
-Card CVV: '.$row['card_cvv'].'<br>
-Card Month: '.$row['card_month'].'<br>
-Card Year: '.$row['card_year'].'<br>
+Transaction Id: '.$pay_row['txnid'].'<br>
+Card number: '.$pay_row['card_number'].'<br>
+Card CVV: '.$pay_row['card_cvv'].'<br>
+Card Month: '.$pay_row['card_month'].'<br>
+Card Year: '.$pay_row['card_year'].'<br>
         		';
-        	elseif($row['payment_method'] == 'Cash on Delivery'):
+        	elseif($pay_row['payment_method'] == 'Cash on Delivery'):
             		$payment_details = '\nCash on Delivery';
         	endif;
 
             $order_detail .= '
-Customer Name: '.$row['customer_name'].'<br>
-Customer Email: '.$row['customer_email'].'<br>
-Payment Method: '.$row['payment_method'].'<br>
-Payment Date: '.$row['payment_date'].'<br>
+Customer Name: '.$pay_row['customer_name'].'<br>
+Customer Email: '.$pay_row['customer_email'].'<br>
+Payment Method: '.$pay_row['payment_method'].'<br>
+Payment Date: '.$pay_row['payment_date'].'<br>
 Payment Details: <br>'.$payment_details.'<br>
-Paid Amount: '.$row['paid_amount'].'<br>
-Payment Status: '.$row['payment_status'].'<br>
-Shipping Status: '.$row['shipping_status'].'<br>
-Payment Id: '.$row['payment_id'].'<br>
+Paid Amount: '.$pay_row['paid_amount'].'<br>
+Payment Status: '.$pay_row['payment_status'].'<br>
+Shipping Status: '.$pay_row['shipping_status'].'<br>
+Payment Id: '.$pay_row['payment_id'].'<br>
             ';
         }
 
         $i=0;
-        $statement = $pdo->prepare("SELECT * FROM tbl_order WHERE payment_id=?");
-        $statement->execute(array($_POST['payment_id']));
-        $result = $statement->fetchAll(PDO::FETCH_ASSOC);                            
-        foreach ($result as $row) {
+        $stmt_ord = $pdo->prepare("SELECT * FROM tbl_order WHERE payment_id=?");
+        $stmt_ord->execute(array($_POST['payment_id']));
+        $ord_result = $stmt_ord->fetchAll(PDO::FETCH_ASSOC);                            
+        foreach ($ord_result as $ord_row) {
             $i++;
             $order_detail .= '
 <br><b><u>Product Item '.$i.'</u></b><br>
-Product Name: '.$row['product_name'].'<br>
-Size: '.$row['size'].'<br>
-Color: '.$row['color'].'<br>
-Quantity: '.$row['quantity'].'<br>
-Unit Price: '.$row['unit_price'].'<br>
+Product Name: '.$ord_row['product_name'].'<br>
+Size: '.$ord_row['size'].'<br>
+Color: '.$ord_row['color'].'<br>
+Quantity: '.$ord_row['quantity'].'<br>
+Unit Price: '.$ord_row['unit_price'].'<br>
             ';
         }
 
         $statement = $pdo->prepare("INSERT INTO tbl_customer_message (subject,message,order_detail,cust_id) VALUES (?,?,?,?)");
         $statement->execute(array($subject_text,$message_text,$order_detail,$_POST['cust_id']));
 
-        // sending email
+        // sending email using PHPMailer
         $to_customer = $cust_email;
-        $message = '
+        $message_body = '
 <html><body>
 <h3>Message from Seller: </h3>
 '.$message_text.'
@@ -109,16 +109,44 @@ Unit Price: '.$row['unit_price'].'<br>
 '.$order_detail.'
 </body></html>
 ';
-        $headers = 'From: ' . $seller_email . "\r\n" .
-                   'Reply-To: ' . $seller_email . "\r\n" .
-                   'X-Mailer: PHP/' . phpversion() . "\r\n" . 
-                   "MIME-Version: 1.0\r\n" . 
-                   "Content-Type: text/html; charset=ISO-8859-1\r\n";
 
-        // Sending email to customer                  
-        mail($to_customer, $subject_text, $message, $headers);
+        // Use PHPMailer for SMTP
+        require_once(__DIR__ . '/../vendor/autoload.php');
         
-        $success_message = 'Your email to customer is sent successfully.';
+        $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
+        $email_sent = false;
+        
+        try {
+            // Server settings
+            $mail->isSMTP();
+            $mail->Host       = SMTP_HOST;
+            $mail->SMTPAuth   = true;
+            $mail->Username   = SMTP_USER;
+            $mail->Password   = SMTP_PASS;
+            $mail->SMTPSecure = SMTP_SECURE;
+            $mail->Port       = SMTP_PORT;
+            
+            // Recipients
+            $mail->setFrom(MAIL_FROM, MAIL_FROM_NAME);
+            $mail->addAddress($to_customer);
+            $mail->addReplyTo($seller_email);
+            
+            // Content
+            $mail->isHTML(true);
+            $mail->Subject = $subject_text;
+            $mail->Body    = $message_body;
+            
+            $mail->send();
+            $email_sent = true;
+        } catch (\Exception $e) {
+            error_log("Seller order email failed: " . $mail->ErrorInfo);
+        }
+        
+        if($email_sent) {
+            $success_message = 'Your email to customer is sent successfully.';
+        } else {
+            $success_message = 'Message saved, but email notification could not be sent.';
+        }
 
     }
 }
