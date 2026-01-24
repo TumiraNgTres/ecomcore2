@@ -446,5 +446,31 @@ $(document).ready(function() {
 <?php endif; ?>
 
 <?php echo $before_body; ?>
+<!-- Update unread message count badge -->
+<?php if(isset($_SESSION['customer'])): ?>
+<script>
+function updateMessageBadge() {
+    fetch('message-unread-count.php')
+        .then(response => response.json())
+        .then(data => {
+            const badge = document.getElementById('customerMessageBadge');
+            if (badge && data.count > 0) {
+                badge.textContent = data.count;
+                badge.style.display = 'inline-block';
+            } else if (badge) {
+                badge.style.display = 'none';
+            }
+        })
+        .catch(error => console.error('Error updating message badge:', error));
+}
+
+// Update badge on page load
+updateMessageBadge();
+
+// Update badge every 10 seconds
+setInterval(updateMessageBadge, 10000);
+</script>
+<?php endif; ?>
+
 </body>
 </html>

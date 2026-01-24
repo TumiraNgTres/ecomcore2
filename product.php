@@ -548,8 +548,14 @@ if($success_message1 != '') {
 									</div>
 									<div class="col-md-3 text-right">
 										<a href="shop.php?slug=<?php echo $shop_slug; ?>" class="btn btn-primary btn-lg" style="margin-top: 20px;">
-											<i class="fa fa-store"></i> View Shop
-										</a>
+																				<i class="fa fa-store"></i> View Shop
+								</a>
+								<?php if(isset($_SESSION['customer']) && $seller_id): ?>
+								<a href="start-conversation.php?seller_id=<?php echo $seller_id; ?>&product_id=<?php echo $_REQUEST['id']; ?>" class="btn btn-info btn-lg" style="margin-top: 10px; display: block;"><i class="fa fa-envelope"></i> Contact Seller</a>
+								<?php elseif($seller_id): ?>
+								<a href="login.php" class="btn btn-default btn-lg" style="margin-top: 10px; display: block;"><i class="fa fa-envelope"></i> Login to Message</a>
+								<?php endif; ?>
+		
 									</div>
 								</div>
 								<?php if($shop_banner && file_exists('assets/uploads/'.$shop_banner)): ?>

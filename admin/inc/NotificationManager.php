@@ -36,6 +36,8 @@ class NotificationManager {
     const TYPE_REQUEST_APPROVED = 'request_approved';
     const TYPE_REQUEST_REJECTED = 'request_rejected';
     const TYPE_REGISTRATION_APPROVED = 'registration_approved';
+    const TYPE_NEW_MESSAGE = 'new_message';
+    const TYPE_MESSAGE_REPLY = 'message_reply';
     
     public function __construct($pdo) {
         $this->pdo = $pdo;
@@ -416,7 +418,24 @@ class NotificationManager {
             self::TYPE_REQUEST_APPROVED => 'fa-check text-success',
             self::TYPE_REQUEST_REJECTED => 'fa-times text-danger',
             self::TYPE_REGISTRATION_APPROVED => 'fa-user-check text-success',
+            self::TYPE_NEW_MESSAGE => 'fa-envelope text-info',
+            self::TYPE_MESSAGE_REPLY => 'fa-reply text-primary',
         ];
         return $icons[$type] ?? 'fa-bell text-primary';
+    }
+    
+    /**
+     * Notify about new message
+     */
+    public function notifyNewMessage($recipientType, $recipientId, $senderName, $conversationId) {
+        return $this->createNotification(
+            $recipientType,
+            $recipientId,
+            self::TYPE_NEW_MESSAGE,
+            'New Message',
+            "You have a new message from $senderName",
+            $recipientType === 'customer' ? 'messages.php?conversation_id=' . $conversationId : 'seller/messages.php?conversation_id=' . $conversationId,
+            $conversationId
+        );
     }
 }

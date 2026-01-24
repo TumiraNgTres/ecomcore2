@@ -674,5 +674,29 @@ $(document).ready(function() {
 });
 </script>
 
+<!-- Update unread message count badge for seller -->
+<script>
+function updateSellerMessageBadge() {
+    fetch('message-unread-count.php')
+        .then(response => response.json())
+        .then(data => {
+            const badge = document.getElementById('sellerMessageBadge');
+            if (badge && data.count > 0) {
+                badge.textContent = data.count;
+                badge.style.display = 'inline-block';
+            } else if (badge) {
+                badge.style.display = 'none';
+            }
+        })
+        .catch(error => console.error('Error updating message badge:', error));
+}
+
+// Update badge on page load
+updateSellerMessageBadge();
+
+// Update badge every 10 seconds
+setInterval(updateSellerMessageBadge, 10000);
+</script>
+
 </body>
 </html>

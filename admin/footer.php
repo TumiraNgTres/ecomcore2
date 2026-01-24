@@ -638,5 +638,30 @@ $(document).ready(function() {
 });
 </script>
 
+<!-- Update unread message count badge for admin -->
+<script>
+function updateAdminMessageBadge() {
+    // Admin sees all unread messages across platform
+    fetch('message-unread-count.php')
+        .then(response => response.json())
+        .then(data => {
+            const badge = document.getElementById('adminMessageBadge');
+            if (badge && data.count > 0) {
+                badge.textContent = data.count;
+                badge.style.display = 'inline-block';
+            } else if (badge) {
+                badge.style.display = 'none';
+            }
+        })
+        .catch(error => console.error('Error updating message badge:', error));
+}
+
+// Update badge on page load
+updateAdminMessageBadge();
+
+// Update badge every 10 seconds
+setInterval(updateAdminMessageBadge, 10000);
+</script>
+
 </body>
 </html>

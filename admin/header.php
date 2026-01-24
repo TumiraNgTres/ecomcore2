@@ -88,6 +88,13 @@ if(!isset($_SESSION['user'])) {
 								</li>
 							</ul>
 						</li>
+						<!-- Messages Icon -->
+						<li class="dropdown messages-menu" id="messagesDropdown">
+							<a href="messages.php" title="Messages">
+								<i class="fa fa-comments"></i>
+								<span class="label label-success message-badge" id="adminMessageBadge" style="display:none;">0</span>
+							</a>
+						</li>
 						<!-- Spacer -->
 						<li style="width: 15px;"></li>
 						<!-- User Profile Dropdown -->
@@ -193,6 +200,20 @@ if(!isset($_SESSION['user'])) {
                         <a href="seller-terms.php">
                             <i class="fa fa-file-text"></i> <span>Seller Terms & Conditions</span>
                         </a>
+                    </li>
+
+                    <li class="treeview <?php if( ($cur_page == 'messages.php') || ($cur_page == 'chatbot-settings.php') ) {echo 'active';} ?>">
+                        <a href="#">
+                            <i class="fa fa-comments"></i>
+                            <span>Messages & Chatbot</span>
+                            <span class="pull-right-container">
+								<i class="fa fa-angle-left pull-right"></i>
+							</span>
+                        </a>
+                        <ul class="treeview-menu">
+                            <li><a href="messages.php"><i class="fa fa-circle-o"></i> All Messages</a></li>
+                            <li><a href="chatbot-settings.php"><i class="fa fa-circle-o"></i> Chatbot Settings</a></li>
+                        </ul>
                     </li>
 
 

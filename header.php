@@ -427,6 +427,16 @@ foreach ($result as $row) {
 					</div>
 				</div>
 				<?php endif; ?>
+				
+				<?php if(isset($_SESSION['customer'])): ?>
+				<!-- Messages Icon - Customer (right of notifications) -->
+				<div class="customer-messages-wrapper" style="margin-left: 15px;">
+					<a href="messages.php" style="color: #333; font-size: 20px; position: relative; display: block;">
+						<i class="fa fa-comments"></i>
+						<span class="message-badge-customer" id="customerMessageBadge" style="display:none; position: absolute; top: -8px; right: -10px; background: #e74c3c; color: white; border-radius: 10px; padding: 2px 6px; font-size: 11px; font-weight: bold;">0</span>
+					</a>
+				</div>
+				<?php endif; ?>
 				</div>
 			</div>
 		</div>

@@ -92,5 +92,13 @@ class CSRF_Protect {
         }
         return $this->verify_nonce($_GET['_nonce'], $action, $id);
     }
+    
+    /**
+     * Alias for get_token_field() for compatibility
+     * Echoes the HTML input field with the token
+     */
+    public function echoInputField() {
+        echo $this->get_token_field();
+    }
 }
 ?>

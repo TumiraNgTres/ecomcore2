@@ -1,0 +1,435 @@
+<?php require_once('header.php'); ?>
+
+<!-- Enhanced UI/UX Assets -->
+<link rel="stylesheet" href="assets/css/messages-enhanced.css">
+<script src="assets/js/messages-enhanced.js" defer></script>
+
+<?php
+if(!isset($_SESSION['customer'])) {
+    header('location: '.BASE_URL.'logout.php');
+    exit;
+}
+
+// Include required classes
+require_once('admin/inc/MessageManager.php');
+require_once('admin/inc/AIChatbotManager.php');
+
+$messageManager = new MessageManager($pdo);
+$aiChatbot = new AIChatbotManager($pdo);
+$messageManager->setAIChatbot($aiChatbot);
+$aiChatbot->setMessageManager($messageManager);
+
+$customerId = $_SESSION['customer']['cust_id'];
+$selectedConversationId = isset($_GET['conversation_id']) ? (int)$_GET['conversation_id'] : null;
+
+// Get all conversations for this customer
+$conversations = $messageManager->getConversations('customer', $customerId);
+
+// Get selected conversation details and messages
+$selectedConversation = null;
+$messages = [];
+if ($selectedConversationId) {
+    $selectedConversation = $messageManager->getConversationDetails($selectedConversationId);
+    
+    // Verify this conversation belongs to this customer
+    if ($selectedConversation && $selectedConversation['customer_id'] == $customerId) {
+        // Query messages directly (like admin does) to avoid potential issues
+        $stmt = $pdo->prepare("
+            SELECT m.*,
+                   CASE 
+                       WHEN m.sender_type = 'customer' THEN cu.cust_name
+                       WHEN m.sender_type = 'seller' THEN s.seller_name
+                       WHEN m.sender_type = 'ai_bot' THEN 'AI Assistant'
+                       ELSE 'Admin'
+                   END as sender_name
+            FROM tbl_messages m
+            LEFT JOIN tbl_customer cu ON m.sender_type = 'customer' AND m.sender_id = cu.cust_id
+            LEFT JOIN tbl_seller s ON m.sender_type = 'seller' AND m.sender_id = s.seller_id
+            WHERE m.conversation_id = ?
+            ORDER BY m.created_at ASC
+        ");
+        $stmt->execute([$selectedConversationId]);
+        $messages = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        
+        // Mark as read
+        $messageManager->markAsRead($selectedConversationId, $customerId, 'customer');
+    } else {
+        $selectedConversationId = null;
+    }
+}
+?>
+
+<style>
+.messages-container {
+    display: flex;
+    height: calc(100vh - 200px);
+    min-height: 600px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #fff;
+}
+
+.conversations-sidebar {
+    width: 350px;
+    border-right: 1px solid #ddd;
+    display: flex;
+    flex-direction: column;
+}
+
+.conversations-header {
+    padding: 20px;
+    background: #f8f9fa;
+    border-bottom: 1px solid #ddd;
+}
+
+.conversations-list {
+    flex: 1;
+    overflow-y: auto;
+}
+
+.conversation-item {
+    padding: 15px 20px;
+    border-bottom: 1px solid #f0f0f0;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.conversation-item:hover {
+    background: #f8f9fa;
+}
+
+.conversation-item.active {
+    background: #e3f2fd;
+    border-left: 3px solid #2196F3;
+}
+
+.conversation-item.unread {
+    background: #fff8e1;
+}
+
+.conversation-seller {
+    font-weight: 600;
+    margin-bottom: 5px;
+}
+
+.conversation-preview {
+    color: #666;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.conversation-time {
+    color: #999;
+    font-size: 12px;
+    margin-top: 5px;
+}
+
+.unread-badge {
+    background: #f44336;
+    color: white;
+    border-radius: 12px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: bold;
+    float: right;
+}
+
+.chat-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.chat-header {
+    padding: 20px;
+    background: #2196F3;
+    color: white;
+    border-bottom: 1px solid #1976D2;
+}
+
+.chat-messages {
+    flex: 1;
+    padding: 20px;
+    overflow-y: auto;
+    background: #f5f5f5;
+}
+
+.message {
+    margin-bottom: 15px;
+    display: flex;
+    align-items: flex-start;
+}
+
+.message.customer {
+    justify-content: flex-end;
+}
+
+.message-bubble {
+    max-width: 70%;
+    padding: 12px 16px;
+    border-radius: 18px;
+    position: relative;
+}
+
+.message.customer .message-bubble {
+    background: #2196F3;
+    color: white;
+}
+
+.message.seller .message-bubble,
+.message.ai_bot .message-bubble {
+    background: white;
+    border: 1px solid #e0e0e0;
+}
+
+.message-sender {
+    font-size: 11px;
+    font-weight: 600;
+    margin-bottom: 4px;
+    opacity: 0.8;
+}
+
+.message-time {
+    font-size: 10px;
+    margin-top: 4px;
+    opacity: 0.7;
+}
+
+.ai-badge {
+    display: inline-block;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 10px;
+    margin-left: 5px;
+}
+
+.chat-input-area {
+    padding: 20px;
+    background: #fff;
+    border-top: 1px solid #ddd;
+}
+
+.chat-input-form {
+    display: flex;
+    gap: 10px;
+}
+
+.chat-input {
+    flex: 1;
+    padding: 12px 16px;
+    border: 1px solid #ddd;
+    border-radius: 24px;
+    font-size: 14px;
+}
+
+.chat-send-btn {
+    padding: 12px 24px;
+    background: #2196F3;
+    color: white;
+    border: none;
+    border-radius: 24px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: background 0.2s;
+}
+
+.chat-send-btn:hover {
+    background: #1976D2;
+}
+
+.empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    color: #999;
+}
+
+.empty-state i {
+    font-size: 64px;
+    margin-bottom: 20px;
+    opacity: 0.3;
+}
+</style>
+
+<div class="page">
+    <div class="container">
+        <div class="row">
+            <div class="col-md-12">
+                <h3><i class="fa fa-comments"></i> Messages</h3>
+                
+                <div class="messages-container">
+                    <!-- Conversations Sidebar -->
+                    <div class="conversations-sidebar">
+                        <div class="conversations-header">
+                            <h4 style="margin: 0;">Conversations</h4>
+                        </div>
+                        <div class="conversations-list">
+                            <?php if (empty($conversations)): ?>
+                                <div style="padding: 40px 20px; text-align: center; color: #999;">
+                                    <i class="fa fa-inbox" style="font-size: 48px; opacity: 0.3; margin-bottom: 10px; display: block;"></i>
+                                    <p>No conversations yet</p>
+                                </div>
+                            <?php else: ?>
+                                <?php foreach ($conversations as $conv): ?>
+                                    <div class="conversation-item <?php echo $conv['conversation_id'] == $selectedConversationId ? 'active' : ''; ?> <?php echo $conv['unread_count'] > 0 ? 'unread' : ''; ?>"
+                                         onclick="window.location.href='messages.php?conversation_id=<?php echo $conv['conversation_id']; ?>'">
+                                        <div class="conversation-seller">
+                                            <?php echo htmlspecialchars($conv['seller_name'] ?: 'Platform Support'); ?>
+                                            <?php if ($conv['unread_count'] > 0): ?>
+                                                <span class="unread-badge"><?php echo $conv['unread_count']; ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                        <div class="conversation-preview">
+                                            <?php echo htmlspecialchars(substr($conv['last_message'] ?: 'No messages yet', 0, 50)); ?>
+                                        </div>
+                                        <div class="conversation-time">
+                                            <?php echo date('M d, g:i A', strtotime($conv['last_message_at'])); ?>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    
+                    <!-- Chat Area -->
+                    <div class="chat-area">
+                        <?php if ($selectedConversation): ?>
+                            <!-- Chat Header -->
+                            <div class="chat-header">
+                                <h4 style="margin: 0;">
+                                    <?php echo htmlspecialchars($selectedConversation['seller_name'] ?: 'Platform Support'); ?>
+                                </h4>
+                                <?php if ($selectedConversation['ai_enabled']): ?>
+                                    <small><i class="fa fa-robot"></i> AI Assistant Enabled</small>
+                                <?php endif; ?>
+                            </div>
+                            
+                            <!-- Messages -->
+                            <div class="chat-messages" id="chatMessages">
+                                <?php if (!empty($messages) && is_array($messages)): ?>
+                                <?php foreach ($messages as $msg): ?>
+                                    <div class="message <?php echo strtolower($msg['sender_type']); ?>">
+                                        <div class="message-bubble">
+                                            <?php if ($msg['sender_type'] !== 'customer'): ?>
+                                                <div class="message-sender">
+                                                    <?php echo htmlspecialchars($msg['sender_name']); ?>
+                                                    <?php if ($msg['is_ai_generated']): ?>
+                                                        <span class="ai-badge"><i class="fa fa-robot"></i> AI</span>
+                                                    <?php endif; ?>
+                                                </div>
+                                            <?php endif; ?>
+                                            <div><?php echo nl2br(htmlspecialchars($msg['message_content'])); ?></div>
+                                            <div class="message-time">
+                                                <?php echo date('g:i A', strtotime($msg['created_at'])); ?>
+                                            </div>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                                <?php else: ?>
+                                    <p style="text-align: center; color: #999; padding: 20px;">No messages yet. Start the conversation!</p>
+                                <?php endif; ?>
+                            </div>
+                            
+                            <!-- Input Area -->
+                            <div class="chat-input-area">
+                                <form class="chat-input-form" id="messageForm">
+                                    <input type="hidden" name="conversation_id" value="<?php echo $selectedConversationId; ?>">
+                                    <input type="text" 
+                                           class="chat-input" 
+                                           name="message" 
+                                           id="messageInput"
+                                           placeholder="Type your message..." 
+                                           required
+                                           autocomplete="off">
+                                    <button type="submit" class="chat-send-btn">
+                                        <i class="fa fa-paper-plane"></i> Send
+                                    </button>
+                                </form>
+                            </div>
+                        <?php else: ?>
+                            <!-- Empty State -->
+                            <div class="empty-state">
+                                <i class="fa fa-comments"></i>
+                                <h4>Select a conversation</h4>
+                                <p>Choose a conversation from the left to start messaging</p>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Auto-scroll to bottom of messages
+function scrollToBottom() {
+    const chatMessages = document.getElementById('chatMessages');
+    if (chatMessages) {
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+}
+
+// Scroll to bottom on page load
+scrollToBottom();
+
+// Handle message form submission
+<?php if ($selectedConversationId): ?>
+document.getElementById('messageForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const messageInput = document.getElementById('messageInput');
+    const message = messageInput.value.trim();
+    
+    if (!message) return;
+    
+    // Disable input while sending
+    messageInput.disabled = true;
+    
+    // Send message via AJAX
+    fetch('message-send.php', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'conversation_id=<?php echo $selectedConversationId; ?>&message=' + encodeURIComponent(message)
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Reload page to show new messages
+            window.location.reload();
+        } else {
+            alert('Failed to send message: ' + (data.error || 'Unknown error'));
+            messageInput.disabled = false;
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        alert('Failed to send message');
+        messageInput.disabled = false;
+    });
+});
+
+// Poll for new messages every 3 seconds
+setInterval(function() {
+    fetch('message-fetch.php?conversation_id=<?php echo $selectedConversationId; ?>')
+        .then(response => response.json())
+        .then(data => {
+            if (data.new_messages && data.new_messages > 0) {
+                window.location.reload();
+            }
+        })
+        .catch(error => console.error('Polling error:', error));
+}, 3000);
+<?php endif; ?>
+</script>
+
+<?php require_once('footer.php'); ?>

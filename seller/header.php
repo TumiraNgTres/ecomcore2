@@ -274,6 +274,24 @@ if(!in_array($current_page, $allowed_pages) && isset($_SESSION['seller']['busine
                         </a>
                     </li>
 
+                    <li class="treeview <?php if( ($cur_page == 'messages.php') || ($cur_page == 'chatbot-settings.php') ) {echo 'active';} ?>">
+                        <a href="#">
+                            <i class="fa fa-comments"></i> <span>Messages</span>
+                            <span class="pull-right-container">
+                                <small class="label label-danger" id="sellerMessageBadge" style="display:none; margin-right: 5px;">0</small>
+                                <i class="fa fa-angle-left pull-right"></i>
+                            </span>
+                        </a>
+                        <ul class="treeview-menu">
+                            <li <?php if($cur_page == 'messages.php') {echo 'class="active"';} ?>>
+                                <a href="messages.php"><i class="fa fa-circle-o"></i> All Messages</a>
+                            </li>
+                            <li <?php if($cur_page == 'chatbot-settings.php') {echo 'class="active"';} ?>>
+                                <a href="chatbot-settings.php"><i class="fa fa-circle-o"></i> Chatbot Settings</a>
+                            </li>
+                        </ul>
+                    </li>
+
                     <li class="treeview <?php if( ($cur_page == 'fulfillment-management.php') || ($cur_page == 'sales-forecast.php') || ($cur_page == 'shipping-settings.php') || ($cur_page == 'shipping-channels.php') || ($cur_page == 'fulfillment-center.php') || ($cur_page == 'fulfillment-inventory-init.php') || ($cur_page == 'inventory-management.php') ||($cur_page == 'inventory-shipment.php')) {echo 'active';} ?>">
                         <a href="#">
                             <i class="fa fa-truck"></i> <span>Fulfillment & Shipping</span>
