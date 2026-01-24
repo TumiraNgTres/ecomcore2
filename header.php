@@ -4,11 +4,14 @@ session_start();
 include("admin/inc/config.php");
 include("admin/inc/functions.php");
 include("admin/inc/CSRF_Protect.php");
+include("admin/inc/CaptchaVerify.php");
+include("admin/inc/TwoFactorAuth.php");
 $csrf = new CSRF_Protect();
 $error_message = '';
 $success_message = '';
 $error_message1 = '';
 $success_message1 = '';
+
 
 // Getting all language variables into array as global variable
 $i=1;

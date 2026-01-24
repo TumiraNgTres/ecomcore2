@@ -2,61 +2,72 @@
 ob_start();
 session_start();
 include("inc/config.php");
+include("../admin/inc/CSRF_Protect.php");
+include("../admin/inc/CaptchaVerify.php");
 
+$csrf = new CSRF_Protect();
 $error_message = '';
 $success_message = '';
 
 if(isset($_POST['form1'])) {
+    $csrf->verifyRequest();
     
-    $valid = 1;
-    
-    if(empty($_POST['seller_name'])) {
+    // Verify CAPTCHA first
+    $captchaResult = CaptchaVerify::verify();
+    if (!$captchaResult['success']) {
+        $error_message = $captchaResult['message'];
         $valid = 0;
-        $error_message .= 'Name cannot be empty.\n';
-    }
-    
-    if(empty($_POST['seller_email'])) {
-        $valid = 0;
-        $error_message .= 'Email cannot be empty.\n';
     } else {
-        if(!filter_var($_POST['seller_email'], FILTER_VALIDATE_EMAIL)) {
+        $valid = 1;
+        
+        if(empty($_POST['seller_name'])) {
             $valid = 0;
-            $error_message .= 'Email format is not valid.\n';
+            $error_message .= 'Name cannot be empty.\n';
+        }
+
+        if(empty($_POST['seller_email'])) {
+            $valid = 0;
+            $error_message .= 'Email cannot be empty.\n';
         } else {
-            // Check if email already exists
-            $statement = $pdo->prepare("SELECT * FROM tbl_seller WHERE seller_email=?");
-            $statement->execute(array($_POST['seller_email']));
-            $total = $statement->rowCount();
-            if($total) {
+            if(!filter_var($_POST['seller_email'], FILTER_VALIDATE_EMAIL)) {
                 $valid = 0;
-                $error_message .= 'Email already exists. Please use a different email.\n';
+                $error_message .= 'Email format is not valid.\n';
+            } else {
+                // Check if email already exists
+                $statement = $pdo->prepare("SELECT * FROM tbl_seller WHERE seller_email=?");
+                $statement->execute(array($_POST['seller_email']));
+                $total = $statement->rowCount();
+                if($total) {
+                    $valid = 0;
+                    $error_message .= 'Email already exists. Please use a different email.\n';
+                }
             }
         }
-    }
-    
-    if(empty($_POST['seller_password'])) {
-        $valid = 0;
-        $error_message .= 'Password cannot be empty.\n';
-    } else {
-        if(strlen($_POST['seller_password']) < 6) {
+        
+        if(empty($_POST['seller_password'])) {
             $valid = 0;
-            $error_message .= 'Password must be at least 6 characters long.\n';
+            $error_message .= 'Password cannot be empty.\n';
+        } else {
+            if(strlen($_POST['seller_password']) < 6) {
+                $valid = 0;
+                $error_message .= 'Password must be at least 6 characters long.\n';
+            }
         }
-    }
-    
-    if(empty($_POST['seller_password_confirm'])) {
-        $valid = 0;
-        $error_message .= 'Please confirm your password.\n';
-    } else {
-        if($_POST['seller_password'] != $_POST['seller_password_confirm']) {
+        
+        if(empty($_POST['seller_password_confirm'])) {
             $valid = 0;
-            $error_message .= 'Passwords do not match.\n';
+            $error_message .= 'Please confirm your password.\n';
+        } else {
+            if($_POST['seller_password'] != $_POST['seller_password_confirm']) {
+                $valid = 0;
+                $error_message .= 'Passwords do not match.\n';
+            }
         }
-    }
-    
-    if(empty($_POST['seller_phone'])) {
-        $valid = 0;
-        $error_message .= 'Phone number cannot be empty.\n';
+        
+        if(empty($_POST['seller_phone'])) {
+            $valid = 0;
+            $error_message .= 'Phone number cannot be empty.\n';
+        }
     }
     
     if($valid == 1) {
@@ -161,18 +172,19 @@ if(isset($_POST['form1'])) {
             ?>
 
             <form action="" method="post">
+                <?php $csrf->echoInputField(); ?>
                 <div class="form-group has-feedback">
-                    <input type="text" class="form-control" placeholder="Full Name" name="seller_name" value="<?php if(isset($_POST['seller_name'])) echo $_POST['seller_name']; ?>" required>
+                    <input type="text" class="form-control" placeholder="Full Name" name="seller_name" value="<?php if(isset($_POST['seller_name'])) echo htmlspecialchars($_POST['seller_name']); ?>" required>
                     <span class="glyphicon glyphicon-user form-control-feedback"></span>
                 </div>
                 
                 <div class="form-group has-feedback">
-                    <input type="email" class="form-control" placeholder="Email Address" name="seller_email" value="<?php if(isset($_POST['seller_email'])) echo $_POST['seller_email']; ?>" required>
+                    <input type="email" class="form-control" placeholder="Email Address" name="seller_email" value="<?php if(isset($_POST['seller_email'])) echo htmlspecialchars($_POST['seller_email']); ?>" required>
                     <span class="glyphicon glyphicon-envelope form-control-feedback"></span>
                 </div>
                 
                 <div class="form-group has-feedback">
-                    <input type="tel" class="form-control" placeholder="Phone Number" name="seller_phone" value="<?php if(isset($_POST['seller_phone'])) echo $_POST['seller_phone']; ?>" required>
+                    <input type="tel" class="form-control" placeholder="Phone Number" name="seller_phone" value="<?php if(isset($_POST['seller_phone'])) echo htmlspecialchars($_POST['seller_phone']); ?>" required>
                     <span class="glyphicon glyphicon-phone form-control-feedback"></span>
                 </div>
                 
@@ -186,7 +198,9 @@ if(isset($_POST['form1'])) {
                     <span class="glyphicon glyphicon-log-in form-control-feedback"></span>
                 </div>
                 
-                <div class="row">
+                <?php echo CaptchaVerify::getWidget(); ?>
+                
+                <div class="row" style="margin-top: 15px;">
                     <div class="col-xs-8">
                         <div class="checkbox icheck">
                             <label>
@@ -280,5 +294,6 @@ if(isset($_POST['form1'])) {
             });
         });
     </script>
+<?php echo CaptchaVerify::getScript(); ?>
 </body>
 </html>

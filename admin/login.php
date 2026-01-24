@@ -4,13 +4,21 @@ session_start();
 include("inc/config.php");
 include("inc/functions.php");
 include("inc/CSRF_Protect.php");
+include("inc/CaptchaVerify.php");
+include("inc/TwoFactorAuth.php");
+
 $csrf = new CSRF_Protect();
-$error_message='';
+$twoFA = new TwoFactorAuth($pdo);
+$error_message = '';
 
 if(isset($_POST['form1'])) {
     $csrf->verifyRequest();
-        
-    if(empty($_POST['email']) || empty($_POST['password'])) {
+    
+    // Verify CAPTCHA first
+    $captchaResult = CaptchaVerify::verify();
+    if (!$captchaResult['success']) {
+        $error_message = $captchaResult['message'];
+    } elseif(empty($_POST['email']) || empty($_POST['password'])) {
         $error_message = 'Email and/or Password can not be empty<br>';
     } else {
 		
@@ -46,19 +54,45 @@ if(isset($_POST['form1'])) {
             
             if(!$password_valid) {
                 $error_message .= 'Password does not match<br>';
-            } else {       
-                // Prevent session fixation attacks
-                session_regenerate_id(true);
-				$_SESSION['user'] = $row;
-                header("location: index.php");
-                exit;
+            } else {
+                // Password verified, check if 2FA is enabled
+                if (TwoFactorAuth::isEnabled()) {
+                    // Generate OTP
+                    $code = $twoFA->generateCode();
+                    
+                    // Store user data temporarily with OTP
+                    $userData = $row;
+                    $twoFA->storeOTP($code, $userData, 'admin');
+                    
+                    // Send OTP via email
+                    $userName = $row['name'] ?? 'Administrator';
+                    $emailResult = $twoFA->sendOTPEmail($email, $code, $userName);
+                    
+                    if ($emailResult['success']) {
+                        // Redirect to OTP verification page
+                        header("location: otp-verify.php");
+                        exit;
+                    } else {
+                        // Email failed, fall back to direct login
+                        error_log("2FA Email failed, allowing direct login: " . $emailResult['message']);
+                        session_regenerate_id(true);
+                        $_SESSION['user'] = $row;
+                        header("location: index.php");
+                        exit;
+                    }
+                } else {
+                    // 2FA disabled, proceed with normal login
+                    session_regenerate_id(true);
+                    $_SESSION['user'] = $row;
+                    header("location: index.php");
+                    exit;
+                }
             }
         }
     }
-
-    
 }
 ?>
+
 <!DOCTYPE html>
 <html>
 <head>
@@ -104,7 +138,8 @@ if(isset($_POST['form1'])) {
 			<div class="form-group has-feedback" style="margin-bottom: 15px;">
 				<input class="form-control" placeholder="Password" name="password" type="password" autocomplete="off" value="">
 			</div>
-			<div class="row">
+			<?php echo CaptchaVerify::getWidget(); ?>
+			<div class="row" style="margin-top: 15px;">
 				<div class="col-xs-8"></div>
 				<div class="col-xs-4">
 					<input type="submit" class="btn btn-success btn-block btn-flat login-button" name="form1" value="Log In">
@@ -142,5 +177,6 @@ if (!$.fn.tooltip) {
 <script src="js/app.min.js"></script>
 <script src="js/demo.js"></script>
 
+<?php echo CaptchaVerify::getScript(); ?>
 </body>
 </html>

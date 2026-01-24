@@ -21,71 +21,78 @@ if (isset($_POST['form1'])) {
 
     // Verify CSRF token
     $csrf->verifyRequest();
-
-    $valid = 1;
-
-    if(empty($_POST['cust_name'])) {
+    
+    // Verify CAPTCHA first
+    $captchaResult = CaptchaVerify::verify();
+    if (!$captchaResult['success']) {
+        $error_message = $captchaResult['message'];
         $valid = 0;
-        $error_message .= LANG_VALUE_123."<br>";
-    }
-
-    if(empty($_POST['cust_email'])) {
-        $valid = 0;
-        $error_message .= LANG_VALUE_131."<br>";
     } else {
-        if (filter_var($_POST['cust_email'], FILTER_VALIDATE_EMAIL) === false) {
+        $valid = 1;
+
+        if(empty($_POST['cust_name'])) {
             $valid = 0;
-            $error_message .= LANG_VALUE_134."<br>";
+            $error_message .= LANG_VALUE_123."<br>";
+        }
+
+        if(empty($_POST['cust_email'])) {
+            $valid = 0;
+            $error_message .= LANG_VALUE_131."<br>";
         } else {
-            $statement = $pdo->prepare("SELECT * FROM tbl_customer WHERE cust_email=?");
-            $statement->execute(array($_POST['cust_email']));
-            $total = $statement->rowCount();                            
-            if($total) {
+            if (filter_var($_POST['cust_email'], FILTER_VALIDATE_EMAIL) === false) {
                 $valid = 0;
-                $error_message .= LANG_VALUE_147."<br>";
+                $error_message .= LANG_VALUE_134."<br>";
+            } else {
+                $statement = $pdo->prepare("SELECT * FROM tbl_customer WHERE cust_email=?");
+                $statement->execute(array($_POST['cust_email']));
+                $total = $statement->rowCount();                            
+                if($total) {
+                    $valid = 0;
+                    $error_message .= LANG_VALUE_147."<br>";
+                }
             }
         }
-    }
 
-    if(empty($_POST['cust_phone'])) {
-        $valid = 0;
-        $error_message .= LANG_VALUE_124."<br>";
-    }
-
-    if(empty($_POST['cust_address'])) {
-        $valid = 0;
-        $error_message .= LANG_VALUE_125."<br>";
-    }
-
-    if(empty($_POST['cust_country'])) {
-        $valid = 0;
-        $error_message .= LANG_VALUE_126."<br>";
-    }
-
-    if(empty($_POST['cust_city'])) {
-        $valid = 0;
-        $error_message .= LANG_VALUE_127."<br>";
-    }
-
-    if(empty($_POST['cust_state'])) {
-        $valid = 0;
-        $error_message .= LANG_VALUE_128."<br>";
-    }
-
-    if(empty($_POST['cust_zip'])) {
-        $valid = 0;
-        $error_message .= LANG_VALUE_129."<br>";
-    }
-
-    if( empty($_POST['cust_password']) || empty($_POST['cust_re_password']) ) {
-        $valid = 0;
-        $error_message .= LANG_VALUE_138."<br>";
-    }
-
-    if( !empty($_POST['cust_password']) && !empty($_POST['cust_re_password']) ) {
-        if($_POST['cust_password'] != $_POST['cust_re_password']) {
+        if(empty($_POST['cust_phone'])) {
             $valid = 0;
-            $error_message .= LANG_VALUE_139."<br>";
+            $error_message .= LANG_VALUE_124."<br>";
+        }
+
+        if(empty($_POST['cust_address'])) {
+            $valid = 0;
+            $error_message .= LANG_VALUE_125."<br>";
+        }
+
+        if(empty($_POST['cust_country'])) {
+            $valid = 0;
+            $error_message .= LANG_VALUE_126."<br>";
+        }
+
+        if(empty($_POST['cust_city'])) {
+            $valid = 0;
+            $error_message .= LANG_VALUE_127."<br>";
+        }
+
+        if(empty($_POST['cust_state'])) {
+            $valid = 0;
+            $error_message .= LANG_VALUE_128."<br>";
+        }
+
+        if(empty($_POST['cust_zip'])) {
+            $valid = 0;
+            $error_message .= LANG_VALUE_129."<br>";
+        }
+
+        if( empty($_POST['cust_password']) || empty($_POST['cust_re_password']) ) {
+            $valid = 0;
+            $error_message .= LANG_VALUE_138."<br>";
+        }
+
+        if( !empty($_POST['cust_password']) && !empty($_POST['cust_re_password']) ) {
+            if($_POST['cust_password'] != $_POST['cust_re_password']) {
+                $valid = 0;
+                $error_message .= LANG_VALUE_139."<br>";
+            }
         }
     }
 
@@ -212,7 +219,7 @@ if (isset($_POST['form1'])) {
                 $mail->SMTPSecure = '';
             }
             $mail->Port       = defined('SMTP_PORT') ? SMTP_PORT : 587;
-            $mail->SMTPDebug  = 0; // Set to 2 for debugging
+            $mail->SMTPDebug  = 0; // Disabled debug mode
 
             // Recipients
             $fromAddress = defined('MAIL_FROM') ? MAIL_FROM : 'noreply@yoursite.com';
@@ -244,9 +251,18 @@ if (isset($_POST['form1'])) {
             unset($_POST['cust_state']);
             unset($_POST['cust_zip']);
 
-            $success_message = LANG_VALUE_152 . '<br><strong>Please check your email to verify your account.</strong>';
+            $success_message = 'Registration successful! <strong>Please check your email and click the verification link to activate your account before you can login.</strong>';
         } else {
-            $success_message .= "Registration successful! Wait for the approval of admin.<br>";
+            unset($_POST['cust_name']);
+            unset($_POST['cust_cname']);
+            unset($_POST['cust_email']);
+            unset($_POST['cust_phone']);
+            unset($_POST['cust_address']);
+            unset($_POST['cust_city']);
+            unset($_POST['cust_state']);
+            unset($_POST['cust_zip']);
+            
+            $success_message = 'Registration successful! Please wait for admin approval to activate your account.';
         }
         }
     }
@@ -339,7 +355,10 @@ if (isset($_POST['form1'])) {
                                     <label for=""><?php echo LANG_VALUE_98; ?> *</label>
                                     <input type="password" class="form-control" name="cust_re_password">
                                 </div>
-                                <div class="col-md-6 form-group">
+                                <div class="col-md-12 form-group">
+                                    <?php echo CaptchaVerify::getWidget(); ?>
+                                </div>
+                                <div class="col-md-6 form-group" style="margin-top: 15px;">
                                     <label for=""></label>
                                     <input type="submit" class="btn btn-danger" value="<?php echo LANG_VALUE_15; ?>" name="form1">
                                     <a href="login.php" class="btn btn-default">Already have an account? Login</a>

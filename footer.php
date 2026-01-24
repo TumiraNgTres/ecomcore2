@@ -472,5 +472,7 @@ setInterval(updateMessageBadge, 10000);
 </script>
 <?php endif; ?>
 
+<?php echo CaptchaVerify::getScript(); ?>
+
 </body>
 </html>

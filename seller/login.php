@@ -2,24 +2,26 @@
 ob_start();
 session_start();
 include("inc/config.php");
+include("../admin/inc/CSRF_Protect.php");
+include("../admin/inc/CaptchaVerify.php");
+include("../admin/inc/TwoFactorAuth.php");
 
+$csrf = new CSRF_Protect();
+$twoFA = new TwoFactorAuth($pdo);
 $error_message = '';
 
 if(isset($_POST['form1'])) {
+    $csrf->verifyRequest();
     
-    $valid = 1;
-    
-    if(empty($_POST['seller_email'])) {
-        $valid = 0;
+    // Verify CAPTCHA first
+    $captchaResult = CaptchaVerify::verify();
+    if (!$captchaResult['success']) {
+        $error_message = $captchaResult['message'];
+    } elseif(empty($_POST['seller_email'])) {
         $error_message .= 'Email cannot be empty.';
-    }
-    
-    if(empty($_POST['seller_password'])) {
-        $valid = 0;
+    } elseif(empty($_POST['seller_password'])) {
         $error_message .= 'Password cannot be empty.';
-    }
-    
-    if($valid == 1) {
+    } else {
         
         $seller_email = strip_tags($_POST['seller_email']);
         $seller_password = strip_tags($_POST['seller_password']);
@@ -41,15 +43,50 @@ if(isset($_POST['form1'])) {
                 $error_message .= 'Your account is not active. Please contact administrator.';
             } else {
                 if(password_verify($seller_password, $row_password)) {
-                    $_SESSION['seller'] = $row;
-                    
-                    // Check if business information is complete
-                    if(isset($row['business_info_complete']) && $row['business_info_complete'] == 0) {
-                        header("location: business-information.php");
+                    // Password verified, check if 2FA is enabled
+                    if (TwoFactorAuth::isEnabled()) {
+                        // Generate OTP
+                        $code = $twoFA->generateCode();
+                        
+                        // Store user data temporarily with OTP
+                        $userData = $row;
+                        $twoFA->storeOTP($code, $userData, 'seller');
+                        
+                        // Send OTP via email
+                        $userName = $row['seller_name'] ?? 'Seller';
+                        $emailResult = $twoFA->sendOTPEmail($seller_email, $code, $userName);
+                        
+                        if ($emailResult['success']) {
+                            // Redirect to OTP verification page
+                            header("location: otp-verify.php");
+                            exit;
+                        } else {
+                            // Email failed, fall back to direct login
+                            error_log("2FA Email failed, allowing direct login: " . $emailResult['message']);
+                            session_regenerate_id(true);
+                            $_SESSION['seller'] = $row;
+                            
+                            // Check if business information is complete
+                            if(isset($row['business_info_complete']) && $row['business_info_complete'] == 0) {
+                                header("location: business-information.php");
+                            } else {
+                                header("location: index.php");
+                            }
+                            exit;
+                        }
                     } else {
-                        header("location: index.php");
+                        // 2FA disabled, proceed with normal login
+                        session_regenerate_id(true);
+                        $_SESSION['seller'] = $row;
+                        
+                        // Check if business information is complete
+                        if(isset($row['business_info_complete']) && $row['business_info_complete'] == 0) {
+                            header("location: business-information.php");
+                        } else {
+                            header("location: index.php");
+                        }
+                        exit;
                     }
-                    exit;
                 } else {
                     $error_message .= 'Password does not match.';
                 }
@@ -58,6 +95,7 @@ if(isset($_POST['form1'])) {
     }
 }
 ?>
+
 
 <!DOCTYPE html>
 <html>
@@ -106,15 +144,17 @@ if(isset($_POST['form1'])) {
             ?>
 
             <form action="" method="post">
+                <?php $csrf->echoInputField(); ?>
                 <div class="form-group has-feedback">
-                    <input type="email" class="form-control" placeholder="Email Address" name="seller_email" value="<?php if(isset($_POST['seller_email'])) echo $_POST['seller_email']; ?>" required>
+                    <input type="email" class="form-control" placeholder="Email Address" name="seller_email" value="<?php if(isset($_POST['seller_email'])) echo htmlspecialchars($_POST['seller_email']); ?>" required>
                     <span class="glyphicon glyphicon-envelope form-control-feedback"></span>
                 </div>
                 <div class="form-group has-feedback">
                     <input type="password" class="form-control" placeholder="Password" name="seller_password" required>
                     <span class="glyphicon glyphicon-lock form-control-feedback"></span>
                 </div>
-                <div class="row">
+                <?php echo CaptchaVerify::getWidget(); ?>
+                <div class="row" style="margin-top: 15px;">
                     <div class="col-xs-8">
                         <div class="checkbox icheck">
                             <label>
@@ -150,5 +190,6 @@ if(isset($_POST['form1'])) {
             });
         });
     </script>
+<?php echo CaptchaVerify::getScript(); ?>
 </body>
 </html>

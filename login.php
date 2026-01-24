@@ -1,4 +1,9 @@
 <?php require_once('header.php'); ?>
+<?php
+// Include 2FA class
+require_once('admin/inc/TwoFactorAuth.php');
+$twoFA = new TwoFactorAuth($pdo);
+?>
 <!-- fetching row banner login -->
 <?php
 $statement = $pdo->prepare("SELECT * FROM tbl_settings WHERE id=1");
@@ -12,8 +17,12 @@ foreach ($result as $row) {
 <?php
 if(isset($_POST['form1'])) {
     $csrf->verifyRequest();
-        
-    if(empty($_POST['cust_email']) || empty($_POST['cust_password'])) {
+    
+    // Verify CAPTCHA first
+    $captchaResult = CaptchaVerify::verify();
+    if (!$captchaResult['success']) {
+        $error_message = $captchaResult['message'];
+    } elseif(empty($_POST['cust_email']) || empty($_POST['cust_password'])) {
         $error_message = LANG_VALUE_132.'<br>';
     } else {
         
@@ -32,23 +41,67 @@ if(isset($_POST['form1'])) {
         if($total==0) {
             $error_message .= LANG_VALUE_133.'<br>';
         } else {
-            //using MD5 form
-            if( $row_password != md5($cust_password) ) {
+            // Support both legacy MD5 and new bcrypt passwords during migration
+            $password_valid = false;
+            if(password_get_info($row_password)['algo'] !== null) {
+                // New bcrypt format
+                $password_valid = password_verify($cust_password, $row_password);
+            } else {
+                // Legacy MD5 format - verify and upgrade
+                if($row_password == md5($cust_password)) {
+                    $password_valid = true;
+                    // Upgrade to bcrypt
+                    $new_hash = password_hash($cust_password, PASSWORD_DEFAULT);
+                    $update_stmt = $pdo->prepare("UPDATE tbl_customer SET cust_password=? WHERE cust_email=?");
+                    $update_stmt->execute(array($new_hash, $cust_email));
+                }
+            }
+            
+            if(!$password_valid) {
                 $error_message .= LANG_VALUE_139.'<br>';
             } else {
                 if($cust_status == 0) {
                     $error_message .= LANG_VALUE_148.'<br>';
                 } else {
-                    $_SESSION['customer'] = $row;
-                    header("location: ".BASE_URL."dashboard.php");
-                    exit;
+                    // Password verified, check if 2FA is enabled
+                    if (TwoFactorAuth::isEnabled()) {
+                        // Generate OTP
+                        $code = $twoFA->generateCode();
+                        
+                        // Store user data temporarily with OTP
+                        $userData = $row;
+                        $twoFA->storeOTP($code, $userData, 'customer');
+                        
+                        // Send OTP via email
+                        $userName = $row['cust_name'] ?? 'Customer';
+                        $emailResult = $twoFA->sendOTPEmail($cust_email, $code, $userName);
+                        
+                        if ($emailResult['success']) {
+                            // Redirect to OTP verification page
+                            header("location: " . BASE_URL . "otp-verify.php");
+                            exit;
+                        } else {
+                            // Email failed, fall back to direct login
+                            error_log("2FA Email failed for customer, allowing direct login: " . $emailResult['message']);
+                            session_regenerate_id(true);
+                            $_SESSION['customer'] = $row;
+                            header("location: " . BASE_URL . "dashboard.php");
+                            exit;
+                        }
+                    } else {
+                        // 2FA disabled, proceed with normal login
+                        session_regenerate_id(true);
+                        $_SESSION['customer'] = $row;
+                        header("location: " . BASE_URL . "dashboard.php");
+                        exit;
+                    }
                 }
             }
-            
         }
     }
 }
 ?>
+
 
 <div class="page-banner" style="background-color:#444;background-image: url(assets/uploads/<?php echo $banner_login; ?>);">
     <div class="inner">
@@ -84,7 +137,8 @@ if(isset($_POST['form1'])) {
                                     <label for=""><?php echo LANG_VALUE_96; ?> *</label>
                                     <input type="password" class="form-control" name="cust_password">
                                 </div>
-                                <div class="form-group">
+                                <?php echo CaptchaVerify::getWidget(); ?>
+                                <div class="form-group" style="margin-top: 15px;">
                                     <label for=""></label>
                                     <input type="submit" class="btn btn-success" value="<?php echo LANG_VALUE_4; ?>" name="form1">
                                     <a href="registration.php" class="btn btn-default">Don't have an account? Register</a>
