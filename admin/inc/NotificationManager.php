@@ -434,7 +434,7 @@ class NotificationManager {
             self::TYPE_NEW_MESSAGE,
             'New Message',
             "You have a new message from $senderName",
-            $recipientType === 'customer' ? 'messages.php?conversation_id=' . $conversationId : 'seller/messages.php?conversation_id=' . $conversationId,
+            $recipientType === 'customer' ? 'messages.php?conversation_id=' . $conversationId : 'messages.php?conversation_id=' . $conversationId,
             $conversationId
         );
     }
