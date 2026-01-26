@@ -638,6 +638,31 @@ if($success_message1 != '') {
                                                             WHERE t1.p_id=?");
                                         $statement->execute(array($_REQUEST['id']));
                                         $total = $statement->rowCount();
+                                        
+                                        // Get AI Summary for this product
+                                        if ($total >= 3) {
+                                            require_once('admin/inc/AIReviewSummarizer.php');
+                                            $aiSummarizer = new AIReviewSummarizer($pdo);
+                                            $aiSummary = $aiSummarizer->getProductSummary($_REQUEST['id']);
+                                            
+                                            if ($aiSummary && !empty($aiSummary['summary_content'])) {
+                                                ?>
+                                                <div class="ai-summary-card" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); border-radius: 12px; padding: 20px; margin-bottom: 25px; border: 1px solid #e0e0e0;">
+                                                    <div style="display: flex; align-items: center; margin-bottom: 15px;">
+                                                        <i class="fa fa-magic" style="font-size: 20px; color: #667eea; margin-right: 10px;"></i>
+                                                        <h4 style="margin: 0; color: #333;">AI Review Summary</h4>
+                                                        <span style="margin-left: auto; font-size: 12px; color: #666;">Based on <?php echo $total; ?> reviews</span>
+                                                    </div>
+                                                    <div style="background: white; padding: 15px; border-radius: 8px; margin-bottom: 10px;">
+                                                        <?php echo nl2br(htmlspecialchars($aiSummary['summary_content'])); ?>
+                                                    </div>
+                                                    <div style="font-size: 11px; color: #999;">
+                                                        <i class="fa fa-clock-o"></i> Summary updated <?php echo date('M d, Y', strtotime($aiSummary['created_at'])); ?>
+                                                    </div>
+                                                </div>
+                                                <?php
+                                            }
+                                        }
                                         ?>
                                         <h2><?php echo LANG_VALUE_63; ?> (<?php echo $total; ?>)</h2>
                                         <?php

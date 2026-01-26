@@ -115,6 +115,66 @@ class AIChatbotManager {
     }
     
     /**
+     * Generate AI suggestion for human-in-the-loop (doesn't auto-send)
+     * Returns suggested reply text for the seller to review/edit/send
+     */
+    public function generateSuggestion($conversationId) {
+        try {
+            // Get conversation details
+            $conversation = $this->messageManager->getConversationDetails($conversationId);
+            if (!$conversation) {
+                return ['success' => false, 'error' => 'Conversation not found'];
+            }
+            
+            // Get AI settings for this seller
+            $settings = $this->getAISettings($conversation['seller_id']);
+            if (!$settings) {
+                return ['success' => false, 'error' => 'AI not configured'];
+            }
+            
+            // Check if API key exists
+            $apiKey = $this->getAvailableAPIKey($settings);
+            if (!$apiKey) {
+                return ['success' => false, 'error' => 'No API key configured'];
+            }
+            
+            // Get the last customer message
+            $stmt = $this->pdo->prepare("
+                SELECT message_content FROM tbl_messages 
+                WHERE conversation_id = ? AND sender_type = 'customer'
+                ORDER BY created_at DESC LIMIT 1
+            ");
+            $stmt->execute([$conversationId]);
+            $lastMessage = $stmt->fetch(PDO::FETCH_ASSOC);
+            
+            if (!$lastMessage) {
+                return ['success' => false, 'error' => 'No customer message found'];
+            }
+            
+            // Build context for AI
+            $context = $this->buildContext($conversationId, $conversation);
+            
+            // Generate AI response
+            $aiResponse = $this->callOpenAI($context, $lastMessage['message_content'], $settings);
+            
+            if ($aiResponse && isset($aiResponse['content'])) {
+                return [
+                    'success' => true,
+                    'suggestion' => $aiResponse['content'],
+                    'confidence' => $aiResponse['confidence'] ?? 0.8,
+                    'tokens_used' => $aiResponse['total_tokens'] ?? 0
+                ];
+            }
+            
+            return ['success' => false, 'error' => 'Failed to generate suggestion'];
+            
+        } catch (Exception $e) {
+            error_log("AI suggestion error: " . $e->getMessage());
+            return ['success' => false, 'error' => 'An error occurred'];
+        }
+    }
+    
+    /**
      * Notify customer of new message
      */
     private function notifyCustomer($customerId, $conversationId) {

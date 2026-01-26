@@ -356,6 +356,12 @@ if(!in_array($current_page, $allowed_pages) && isset($_SESSION['seller']['busine
                         </ul>
                     </li>
 
+                    <li class="treeview <?php if( ($cur_page == 'reviews.php') ) {echo 'active';} ?>">
+                        <a href="reviews.php">
+                            <i class="fa fa-star"></i> <span>Reviews Dashboard</span>
+                        </a>
+                    </li>
+
       			</ul>
     		</section>
   		</aside>

@@ -147,27 +147,27 @@ if (isset($_POST['form1'])) {
                                         strip_tags($_POST['cust_city']),
                                         strip_tags($_POST['cust_state']),
                                         strip_tags($_POST['cust_zip']),
-                                        '',
-                                        '',
-                                        '',
-                                        '',
-                                        '',
-                                        '',
-                                        '',
-                                        '',
-                                        '',
-                                        '',
-                                        '',
-                                        '',
-                                        '',
-                                        '',
-                                        '',
-                                        '',
+                                        '',   // cust_b_name
+                                        '',   // cust_b_cname
+                                        '',   // cust_b_phone
+                                        0,    // cust_b_country (int)
+                                        '',   // cust_b_address
+                                        '',   // cust_b_city
+                                        '',   // cust_b_state
+                                        '',   // cust_b_zip
+                                        '',   // cust_s_name
+                                        '',   // cust_s_cname
+                                        '',   // cust_s_phone
+                                        0,    // cust_s_country (int)
+                                        '',   // cust_s_address
+                                        '',   // cust_s_city
+                                        '',   // cust_s_state
+                                        '',   // cust_s_zip
                                         md5($_POST['cust_password']),
                                         $token,
                                         $cust_datetime,
                                         $cust_timestamp,
-                                        0
+                                        0     // cust_status
                                     ));
             $insert_ok = true;
             

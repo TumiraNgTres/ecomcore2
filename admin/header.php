@@ -236,11 +236,17 @@ if(!isset($_SESSION['user'])) {
 			          </a>
 			        </li>
 
-						<li class="treeview <?php if( ($cur_page == 'customer.php') || ($cur_page == 'customer-add.php') || ($cur_page == 'customer-edit.php') ) {echo 'active';} ?>">
+						<li class="treeview <?php if( ($cur_page == 'customer.php') || ($cur_page == 'customer-add.php') || ($cur_page == 'customer-edit.php') || ($cur_page == 'customer-view.php') ) {echo 'active';} ?>">
 		          <a href="customer.php">
 		            <i class="fa fa-user-plus"></i> <span>Registered Customer</span>
 		          </a>
 		        </li>
+
+                    <li class="treeview <?php if( ($cur_page == 'review.php') ) {echo 'active';} ?>">
+                        <a href="review.php">
+                            <i class="fa fa-star"></i> <span>Review Management</span>
+                        </a>
+                    </li>
 
 		        <li class="treeview <?php if( ($cur_page == 'page.php') ) {echo 'active';} ?>">
 			          <a href="page.php">

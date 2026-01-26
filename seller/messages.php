@@ -276,6 +276,90 @@ if ($selectedConversationId) {
     margin-bottom: 20px;
     opacity: 0.3;
 }
+
+/* AI Suggestion Styles */
+.ai-suggest-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 2px solid #667eea;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s ease;
+}
+
+.ai-suggest-btn:hover {
+    transform: scale(1.1);
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+}
+
+.ai-suggest-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.ai-suggest-btn.loading i {
+    animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.ai-suggestion-card {
+    background: linear-gradient(135deg, #f8f9ff 0%, #f3e8ff 100%);
+    border: 1px solid #e0d4ff;
+    border-radius: 12px;
+    padding: 15px;
+    margin-bottom: 15px;
+    animation: slideDown 0.3s ease;
+}
+
+@keyframes slideDown {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.ai-suggestion-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+    font-weight: 600;
+    color: #667eea;
+}
+
+.ai-suggestion-close {
+    background: none;
+    border: none;
+    color: #999;
+    cursor: pointer;
+    font-size: 16px;
+}
+
+.ai-suggestion-close:hover {
+    color: #333;
+}
+
+.ai-suggestion-content {
+    background: white;
+    padding: 12px;
+    border-radius: 8px;
+    margin-bottom: 12px;
+    border: 1px solid #e0e0e0;
+    line-height: 1.5;
+}
+
+.ai-suggestion-actions {
+    display: flex;
+    gap: 10px;
+}
 </style>
 
 <section class="content">
@@ -369,8 +453,33 @@ if ($selectedConversationId) {
                                 
                                 <!-- Input Area -->
                                 <div class="chat-input-area">
+                                    <!-- AI Suggestion Card -->
+                                    <div id="aiSuggestionCard" class="ai-suggestion-card" style="display: none;">
+                                        <div class="ai-suggestion-header">
+                                            <span><i class="fa fa-magic"></i> AI Suggested Reply</span>
+                                            <button type="button" class="ai-suggestion-close" onclick="dismissSuggestion()">
+                                                <i class="fa fa-times"></i>
+                                            </button>
+                                        </div>
+                                        <div class="ai-suggestion-content" id="aiSuggestionText"></div>
+                                        <div class="ai-suggestion-actions">
+                                            <button type="button" class="btn btn-success btn-sm" onclick="useSuggestion()">
+                                                <i class="fa fa-check"></i> Use This
+                                            </button>
+                                            <button type="button" class="btn btn-default btn-sm" onclick="editSuggestion()">
+                                                <i class="fa fa-edit"></i> Edit
+                                            </button>
+                                            <button type="button" class="btn btn-default btn-sm" onclick="dismissSuggestion()">
+                                                <i class="fa fa-times"></i> Dismiss
+                                            </button>
+                                        </div>
+                                    </div>
+                                    
                                     <form class="chat-input-form" id="messageForm">
                                         <input type="hidden" name="conversation_id" value="<?php echo $selectedConversationId; ?>">
+                                        <button type="button" class="ai-suggest-btn" id="aiSuggestBtn" onclick="getAISuggestion(<?php echo $selectedConversationId; ?>)" title="Get AI Suggestion">
+                                            <i class="fa fa-magic"></i>
+                                        </button>
                                         <input type="text" 
                                                class="chat-input" 
                                                name="message" 
@@ -482,6 +591,69 @@ setInterval(function() {
         })
         .catch(error => console.error('Polling error:', error));
 }, 3000);
+
+// AI Suggestion functionality
+let currentSuggestion = '';
+
+function getAISuggestion(conversationId) {
+    const btn = document.getElementById('aiSuggestBtn');
+    const card = document.getElementById('aiSuggestionCard');
+    const textContainer = document.getElementById('aiSuggestionText');
+    
+    // Show loading state
+    btn.disabled = true;
+    btn.classList.add('loading');
+    btn.innerHTML = '<i class="fa fa-spinner"></i>';
+    
+    fetch('ai-suggest-reply.php', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: 'conversation_id=' + conversationId
+    })
+    .then(response => response.json())
+    .then(data => {
+        btn.disabled = false;
+        btn.classList.remove('loading');
+        btn.innerHTML = '<i class="fa fa-magic"></i>';
+        
+        if (data.success) {
+            currentSuggestion = data.suggestion;
+            textContainer.textContent = data.suggestion;
+            card.style.display = 'block';
+        } else {
+            alert('Could not generate suggestion: ' + (data.error || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        console.error('Error:', error);
+        btn.disabled = false;
+        btn.classList.remove('loading');
+        btn.innerHTML = '<i class="fa fa-magic"></i>';
+        alert('Failed to get AI suggestion');
+    });
+}
+
+function useSuggestion() {
+    const messageInput = document.getElementById('messageInput');
+    messageInput.value = currentSuggestion;
+    dismissSuggestion();
+    messageInput.focus();
+}
+
+function editSuggestion() {
+    const messageInput = document.getElementById('messageInput');
+    messageInput.value = currentSuggestion;
+    dismissSuggestion();
+    messageInput.focus();
+    messageInput.select();
+}
+
+function dismissSuggestion() {
+    document.getElementById('aiSuggestionCard').style.display = 'none';
+    currentSuggestion = '';
+}
 <?php endif; ?>
 </script>
 

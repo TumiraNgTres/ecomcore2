@@ -127,6 +127,84 @@ $business_hours_array = json_decode($business_hours, true);
                     </div>
                 </div>
 
+                <!-- Seller Reviews Summary -->
+                <?php
+                // Get seller reviews
+                $reviewStmt = $pdo->prepare("SELECT * FROM tbl_seller_reviews WHERE seller_id = ? AND status = 'active' ORDER BY created_at DESC");
+                $reviewStmt->execute([$seller_id]);
+                $sellerReviews = $reviewStmt->fetchAll(PDO::FETCH_ASSOC);
+                $reviewCount = count($sellerReviews);
+                
+                if ($reviewCount > 0):
+                    // Calculate average rating
+                    $totalRating = array_sum(array_column($sellerReviews, 'rating'));
+                    $avgRating = $reviewCount > 0 ? round($totalRating / $reviewCount, 1) : 0;
+                    
+                    // Get AI Summary
+                    $aiSummary = null;
+                    if ($reviewCount >= 3) {
+                        require_once('admin/inc/AIReviewSummarizer.php');
+                        $aiSummarizer = new AIReviewSummarizer($pdo);
+                        $aiSummary = $aiSummarizer->getSellerSummary($seller_id);
+                    }
+                ?>
+                <div class="seller-reviews-section" style="background: #fff; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 30px;">
+                    <h3 style="margin-bottom: 20px; color: #333;"><i class="fa fa-star"></i> Seller Reviews</h3>
+                    
+                    <div class="row">
+                        <div class="col-md-4">
+                            <div style="text-align: center; padding: 20px; background: #f8f9fa; border-radius: 10px;">
+                                <div style="font-size: 48px; color: #f1c40f; font-weight: bold;"><?php echo $avgRating; ?></div>
+                                <div style="color: #f1c40f; margin-bottom: 10px;">
+                                    <?php for ($i = 1; $i <= 5; $i++): ?>
+                                        <i class="fa <?php echo $i <= round($avgRating) ? 'fa-star' : 'fa-star-o'; ?>"></i>
+                                    <?php endfor; ?>
+                                </div>
+                                <div style="color: #666;">Based on <?php echo $reviewCount; ?> reviews</div>
+                            </div>
+                        </div>
+                        
+                        <div class="col-md-8">
+                            <?php if ($aiSummary && !empty($aiSummary['summary_content'])): ?>
+                            <div class="ai-summary-card" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); border-radius: 12px; padding: 20px; margin-bottom: 15px;">
+                                <div style="display: flex; align-items: center; margin-bottom: 10px;">
+                                    <i class="fa fa-magic" style="font-size: 18px; color: #667eea; margin-right: 10px;"></i>
+                                    <strong style="color: #333;">AI Review Summary</strong>
+                                </div>
+                                <div style="background: white; padding: 12px; border-radius: 8px; line-height: 1.6;">
+                                    <?php echo nl2br(htmlspecialchars($aiSummary['summary_content'])); ?>
+                                </div>
+                            </div>
+                            <?php endif; ?>
+                            
+                            <!-- Recent Reviews -->
+                            <div class="recent-reviews">
+                                <strong>Recent Reviews:</strong>
+                                <?php 
+                                $displayReviews = array_slice($sellerReviews, 0, 3);
+                                foreach ($displayReviews as $review):
+                                    $custStmt = $pdo->prepare("SELECT cust_name FROM tbl_customer WHERE cust_id = ?");
+                                    $custStmt->execute([$review['cust_id']]);
+                                    $customer = $custStmt->fetch(PDO::FETCH_ASSOC);
+                                ?>
+                                <div style="background: #f8f9fa; padding: 12px; border-radius: 8px; margin: 10px 0;">
+                                    <div style="color: #f1c40f; margin-bottom: 5px;">
+                                        <?php for ($i = 1; $i <= 5; $i++): ?>
+                                            <i class="fa <?php echo $i <= $review['rating'] ? 'fa-star' : 'fa-star-o'; ?>"></i>
+                                        <?php endfor; ?>
+                                        <span style="color: #999; font-size: 12px; margin-left: 10px;">
+                                            by <?php echo htmlspecialchars($customer['cust_name'] ?? 'Customer'); ?>
+                                        </span>
+                                    </div>
+                                    <div style="color: #666;"><?php echo htmlspecialchars($review['comment'] ?: 'No comment'); ?></div>
+                                </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <?php endif; ?>
+
                 <!-- Shop Products -->
                 <div class="shop-products">
                     <h2 style="margin-bottom: 30px; color: #333;">Our Products</h2>

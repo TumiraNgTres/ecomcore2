@@ -17,16 +17,19 @@ header("Permissions-Policy: geolocation=(), camera=(), microphone=()");
 $dbhost = 'localhost';
 
 // Database Name
-$dbname = 'ecommerceweb';
+// $dbname = 'ecommerceweb';
+$dbname = 'core2_ecommerce';
 
 // Database Username
-$dbuser = 'root';
+// $dbuser = 'root';
+$dbuser = 'core2_corelum1';
 
 // Database Password
-$dbpass = '';
+$dbpass = '@@sB!cj4rBGoAghI';
 
 // Defining base url
-define("BASE_URL", "http://localhost/ecomcore2/");
+define("BASE_URL", "https://core2.lumino-ph.com/");
+// Or your actual domain: "http://localhost/ecomcore2/");
 
 // Getting Seller url
 define("SELLER_URL", BASE_URL . "seller" . "/");
@@ -49,14 +52,15 @@ define('TWO_FA_ENABLED', true);         // Enable/disable 2FA for seller
 define('TWO_FA_CODE_LENGTH', 6);         // OTP code length
 define('TWO_FA_CODE_EXPIRY', 300);        // OTP expiry in seconds (5 minutes)
 
-// SMTP / Mail settings
+// SMTP / Mail settings - update these with your SMTP provider credentials
 define('SMTP_HOST', 'smtp.gmail.com');
-define('SMTP_USER', 'your-email@gmail.com');
-define('SMTP_PASS', 'your-app-password');
+define('SMTP_USER', 'yabaigaming@gmail.com');
+define('SMTP_PASS', 'rnee zwsb eplg sjwd');
 define('SMTP_PORT', 587);
+// valid values: 'tls', 'ssl', or '' (empty string for no encryption)
 define('SMTP_SECURE', 'tls');
-define('MAIL_FROM', 'noreply@yoursite.com');
-define('MAIL_FROM_NAME', 'Your Site Name');
+define('MAIL_FROM', 'yabaigaming@gmail.com');
+define('MAIL_FROM_NAME', 'ECommerceCore2');
 
 try {
 	$pdo = new PDO("mysql:host={$dbhost};dbname={$dbname};charset=utf8mb4", $dbuser, $dbpass);

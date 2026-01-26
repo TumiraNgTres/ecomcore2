@@ -1,0 +1,288 @@
+<?php
+/**
+ * AIReviewSummarizer - AI-Powered Review Analysis
+ * 
+ * Analyzes reviews using OpenAI to generate summaries, sentiment, and key insights
+ */
+class AIReviewSummarizer {
+    private $pdo;
+    private $apiEndpoint = 'https://api.openai.com/v1/chat/completions';
+    
+    public function __construct($pdo) {
+        $this->pdo = $pdo;
+    }
+    
+    /**
+     * Get or generate summary for an entity (product or seller)
+     * @param string $entityType 'product' or 'seller'
+     * @param int $entityId Product ID or Seller ID
+     * @param bool $forceRegenerate Force regeneration even if cached
+     * @return array|null Summary data or null if not enough reviews
+     */
+    public function getSummary($entityType, $entityId, $forceRegenerate = false) {
+        // Check cache first
+        if (!$forceRegenerate) {
+            $cached = $this->getCachedSummary($entityType, $entityId);
+            if ($cached) {
+                return $cached;
+            }
+        }
+        
+        // Get reviews
+        $reviews = $this->getReviews($entityType, $entityId);
+        
+        // Need at least 3 reviews for a meaningful summary
+        if (count($reviews) < 3) {
+            return null;
+        }
+        
+        // Generate AI summary
+        $summary = $this->generateAISummary($reviews, $entityType);
+        
+        if ($summary) {
+            $this->cacheSummary($entityType, $entityId, $summary, count($reviews));
+            // Add compatibility fields
+            $summary['summary_content'] = $summary['summary'];
+            $summary['created_at'] = date('Y-m-d H:i:s');
+            return $summary;
+        }
+        
+        return null;
+    }
+    
+    /**
+     * Get reviews for entity
+     */
+    private function getReviews($entityType, $entityId) {
+        if ($entityType === 'product') {
+            $stmt = $this->pdo->prepare("
+                SELECT r.rating, r.comment, c.cust_name 
+                FROM tbl_rating r
+                LEFT JOIN tbl_customer c ON r.cust_id = c.cust_id
+                WHERE r.p_id = ? AND (r.status IS NULL OR r.status = 'active')
+                ORDER BY r.rating_id DESC
+                LIMIT 50
+            ");
+        } else {
+            $stmt = $this->pdo->prepare("
+                SELECT r.rating, r.comment, c.cust_name 
+                FROM tbl_seller_reviews r
+                LEFT JOIN tbl_customer c ON r.cust_id = c.cust_id
+                WHERE r.seller_id = ? AND r.status = 'active'
+                ORDER BY r.review_id DESC
+                LIMIT 50
+            ");
+        }
+        $stmt->execute([$entityId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+    
+    /**
+     * Generate AI summary using OpenAI
+     */
+    private function generateAISummary($reviews, $entityType) {
+        $apiKey = $this->getAPIKey();
+        if (!$apiKey) {
+            // Fallback to simple summary without AI
+            return $this->generateSimpleSummary($reviews);
+        }
+        
+        // Prepare review text
+        $reviewText = "";
+        foreach ($reviews as $review) {
+            $stars = str_repeat("★", $review['rating']) . str_repeat("☆", 5 - $review['rating']);
+            $reviewText .= "Rating: {$stars}\n";
+            if (!empty($review['comment'])) {
+                $reviewText .= "Comment: {$review['comment']}\n";
+            }
+            $reviewText .= "---\n";
+        }
+        
+        $entityLabel = $entityType === 'product' ? 'product' : 'seller';
+        
+        $systemPrompt = "You are a review analyst. Analyze the following {$entityLabel} reviews and provide:
+1. Overall sentiment (positive, mixed, or negative)
+2. Top 2-3 things customers appreciate (pros)
+3. Top 1-2 concerns or areas for improvement (cons), if any
+
+Respond in JSON format:
+{
+    \"sentiment\": \"positive|mixed|negative\",
+    \"summary\": \"A brief 1-2 sentence summary\",
+    \"pros\": [\"pro1\", \"pro2\"],
+    \"cons\": [\"con1\"]
+}";
+        
+        $requestData = [
+            'model' => 'gpt-3.5-turbo',
+            'messages' => [
+                ['role' => 'system', 'content' => $systemPrompt],
+                ['role' => 'user', 'content' => "Here are the reviews:\n\n" . $reviewText]
+            ],
+            'temperature' => 0.3,
+            'max_tokens' => 300
+        ];
+        
+        $ch = curl_init($this->apiEndpoint);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($requestData));
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $apiKey
+        ]);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        
+        if ($httpCode !== 200) {
+            error_log("AIReviewSummarizer: API error - " . $response);
+            return $this->generateSimpleSummary($reviews);
+        }
+        
+        $data = json_decode($response, true);
+        $content = $data['choices'][0]['message']['content'] ?? null;
+        
+        if ($content) {
+            // Parse JSON from response
+            $parsed = json_decode($content, true);
+            if ($parsed) {
+                return [
+                    'sentiment' => $parsed['sentiment'] ?? 'positive',
+                    'summary' => $parsed['summary'] ?? '',
+                    'pros' => $parsed['pros'] ?? [],
+                    'cons' => $parsed['cons'] ?? []
+                ];
+            }
+        }
+        
+        return $this->generateSimpleSummary($reviews);
+    }
+    
+    /**
+     * Simple fallback summary without AI
+     */
+    private function generateSimpleSummary($reviews) {
+        $totalRating = 0;
+        $count = count($reviews);
+        
+        foreach ($reviews as $review) {
+            $totalRating += $review['rating'];
+        }
+        
+        $avgRating = $count > 0 ? $totalRating / $count : 0;
+        
+        $sentiment = 'positive';
+        if ($avgRating < 2.5) {
+            $sentiment = 'negative';
+        } elseif ($avgRating < 3.5) {
+            $sentiment = 'mixed';
+        }
+        
+        return [
+            'sentiment' => $sentiment,
+            'summary' => "Based on {$count} reviews with an average rating of " . number_format($avgRating, 1) . " stars.",
+            'pros' => [],
+            'cons' => []
+        ];
+    }
+    
+    /**
+     * Get cached summary
+     */
+    private function getCachedSummary($entityType, $entityId) {
+        $stmt = $this->pdo->prepare("
+            SELECT * FROM tbl_review_summaries 
+            WHERE entity_type = ? AND entity_id = ?
+            AND updated_at > DATE_SUB(NOW(), INTERVAL 24 HOUR)
+        ");
+        $stmt->execute([$entityType, $entityId]);
+        $cached = $stmt->fetch(PDO::FETCH_ASSOC);
+        
+        if ($cached) {
+            return [
+                'sentiment' => $cached['sentiment'],
+                'summary' => $cached['summary_text'],
+                'summary_content' => $cached['summary_text'], // alias for compatibility
+                'pros' => json_decode($cached['pros'], true) ?? [],
+                'cons' => json_decode($cached['cons'], true) ?? [],
+                'review_count' => $cached['review_count'],
+                'created_at' => $cached['created_at'],
+                'updated_at' => $cached['updated_at']
+            ];
+        }
+        
+        return null;
+    }
+    
+    /**
+     * Cache summary in database
+     */
+    private function cacheSummary($entityType, $entityId, $summary, $reviewCount) {
+        $stmt = $this->pdo->prepare("
+            INSERT INTO tbl_review_summaries 
+            (entity_type, entity_id, summary_text, sentiment, pros, cons, review_count)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+            summary_text = VALUES(summary_text),
+            sentiment = VALUES(sentiment),
+            pros = VALUES(pros),
+            cons = VALUES(cons),
+            review_count = VALUES(review_count),
+            updated_at = NOW()
+        ");
+        $stmt->execute([
+            $entityType,
+            $entityId,
+            $summary['summary'],
+            $summary['sentiment'],
+            json_encode($summary['pros']),
+            json_encode($summary['cons']),
+            $reviewCount
+        ]);
+    }
+    
+    /**
+     * Get OpenAI API key from settings
+     */
+    private function getAPIKey() {
+        $stmt = $this->pdo->query("
+            SELECT api_key_encrypted FROM tbl_ai_chatbot_settings 
+            WHERE seller_id IS NULL AND enabled = 1 
+            LIMIT 1
+        ");
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ? $row['api_key_encrypted'] : null;
+    }
+    
+    /**
+     * Invalidate cache when new review is added
+     */
+    public function invalidateCache($entityType, $entityId) {
+        $stmt = $this->pdo->prepare("
+            DELETE FROM tbl_review_summaries 
+            WHERE entity_type = ? AND entity_id = ?
+        ");
+        $stmt->execute([$entityType, $entityId]);
+    }
+    
+    /**
+     * Get product review summary (convenience method)
+     * @param int $productId
+     * @return array|null
+     */
+    public function getProductSummary($productId) {
+        return $this->getSummary('product', $productId);
+    }
+    
+    /**
+     * Get seller review summary (convenience method)
+     * @param int $sellerId
+     * @return array|null
+     */
+    public function getSellerSummary($sellerId) {
+        return $this->getSummary('seller', $sellerId);
+    }
+}
