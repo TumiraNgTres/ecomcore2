@@ -4,6 +4,9 @@
  * Reusable calculation functions for all analytics metrics
  */
 
+// Load helper functions for safe database operations
+require_once('analytics-helper.php');
+
 /**
  * Calculate Customer Acquisition Cost (CAC)
  * CAC = Total Marketing Costs / New Customers
@@ -18,11 +21,20 @@ function calculateCAC($pdo, $seller_id, $start_date = null, $end_date = null) {
         $params[] = $end_date;
     }
     
-    // Get total marketing costs
-    $statement = $pdo->prepare("SELECT SUM(amount) as total_costs FROM tbl_marketing_costs WHERE seller_id = ?" . $date_where);
-    $statement->execute($params);
-    $costs_data = $statement->fetch(PDO::FETCH_ASSOC);
-    $total_costs = $costs_data['total_costs'] ? $costs_data['total_costs'] : 0;
+    
+    // Get total marketing costs (returns 0 if table doesn't exist)
+    $total_costs = 0;
+    if (tableExists($pdo, 'tbl_marketing_costs')) {
+        try {
+            $statement = $pdo->prepare("SELECT SUM(amount) as total_costs FROM tbl_marketing_costs WHERE seller_id = ?" . $date_where);
+            $statement->execute($params);
+            $costs_data = $statement->fetch(PDO::FETCH_ASSOC);
+            $total_costs = $costs_data['total_costs'] ? floatval($costs_data['total_costs']) : 0;
+        } catch (PDOException $e) {
+            error_log("Error calculating marketing costs: " . $e->getMessage());
+            $total_costs = 0;
+        }
+    }
     
     // Get new customers in the same period
     $customer_params = array($seller_id);
@@ -139,9 +151,10 @@ function calculateCLV($pdo, $seller_id, $start_date = null, $end_date = null) {
     $avg_order_value = $aov_data['avg_order_value'] ? $aov_data['avg_order_value'] : 0;
     
     // Get average purchase frequency (orders per customer per year)
+    // Using NULLIF to prevent division by zero
     $statement = $pdo->prepare("
         SELECT 
-            COUNT(DISTINCT p.payment_id) / COUNT(DISTINCT p.customer_id) as avg_frequency
+            COUNT(DISTINCT p.payment_id) / NULLIF(COUNT(DISTINCT p.customer_id), 0) as avg_frequency
         FROM tbl_payment p
         INNER JOIN tbl_order o ON p.payment_id = o.payment_id
         INNER JOIN tbl_product pr ON o.product_id = pr.p_id
@@ -150,7 +163,7 @@ function calculateCLV($pdo, $seller_id, $start_date = null, $end_date = null) {
     );
     $statement->execute($params);
     $freq_data = $statement->fetch(PDO::FETCH_ASSOC);
-    $avg_frequency = $freq_data['avg_frequency'] ? $freq_data['avg_frequency'] : 0;
+    $avg_frequency = $freq_data['avg_frequency'] ? floatval($freq_data['avg_frequency']) : 0;
     
     // Get average customer lifespan (in years)
     $statement = $pdo->prepare("
@@ -244,30 +257,41 @@ function calculateAbandonedCartRate($pdo, $seller_id, $start_date = null, $end_d
         $params[] = $end_date . ' 23:59:59';
     }
     
-    // Get total carts created
-    $statement = $pdo->prepare("SELECT COUNT(DISTINCT cart_id) as total_carts FROM tbl_abandoned_cart WHERE seller_id = ?" . $date_where);
-    $statement->execute($params);
-    $total_data = $statement->fetch(PDO::FETCH_ASSOC);
-    $total_carts = $total_data['total_carts'] ? $total_data['total_carts'] : 0;
     
-    // Get abandoned carts (not recovered)
-    $abandoned_params = array($seller_id);
-    $abandoned_date_where = $date_where;
-    if ($start_date && $end_date) {
-        $abandoned_params[] = $start_date . ' 00:00:00';
-        $abandoned_params[] = $end_date . ' 23:59:59';
+    // Check if abandoned cart table exists
+    if (!tableExists($pdo, 'tbl_abandoned_cart')) {
+        return 0; // Table doesn't exist, return 0%
     }
-    $abandoned_date_where .= " AND recovered_at IS NULL";
     
-    $statement = $pdo->prepare("SELECT COUNT(DISTINCT cart_id) as abandoned_carts FROM tbl_abandoned_cart WHERE seller_id = ?" . $abandoned_date_where);
-    $statement->execute($abandoned_params);
-    $abandoned_data = $statement->fetch(PDO::FETCH_ASSOC);
-    $abandoned_carts = $abandoned_data['abandoned_carts'] ? $abandoned_data['abandoned_carts'] : 0;
-    
-    if ($total_carts > 0) {
-        return round(($abandoned_carts / $total_carts) * 100, 2);
+    try {
+        // Get total carts created
+        $statement = $pdo->prepare("SELECT COUNT(DISTINCT cart_id) as total_carts FROM tbl_abandoned_cart WHERE seller_id = ?" . $date_where);
+        $statement->execute($params);
+        $total_data = $statement->fetch(PDO::FETCH_ASSOC);
+        $total_carts = $total_data['total_carts'] ? safeInt($total_data['total_carts']) : 0;
+        
+        // Get abandoned carts (not recovered)
+        $abandoned_params = array($seller_id);
+        $abandoned_date_where = $date_where;
+        if ($start_date && $end_date) {
+            $abandoned_params[] = $start_date . ' 00:00:00';
+            $abandoned_params[] = $end_date . ' 23:59:59';
+        }
+        $abandoned_date_where .= " AND recovered_at IS NULL";
+        
+        $statement = $pdo->prepare("SELECT COUNT(DISTINCT cart_id) as abandoned_carts FROM tbl_abandoned_cart WHERE seller_id = ?" . $abandoned_date_where);
+        $statement->execute($abandoned_params);
+        $abandoned_data = $statement->fetch(PDO::FETCH_ASSOC);
+        $abandoned_carts = $abandoned_data['abandoned_carts'] ? safeInt($abandoned_data['abandoned_carts']) : 0;
+        
+        if ($total_carts > 0) {
+            return round(($abandoned_carts / $total_carts) * 100, 2);
+        }
+        return 0;
+    } catch (PDOException $e) {
+        error_log("Error calculating abandoned cart rate: " . $e->getMessage());
+        return 0;
     }
-    return 0;
 }
 
 /**
@@ -440,17 +464,27 @@ function calculateCSAT($pdo, $seller_id, $start_date = null, $end_date = null) {
         $params[] = $end_date;
     }
     
-    $statement = $pdo->prepare("
-        SELECT AVG(csat_score) as avg_csat
-        FROM tbl_customer_satisfaction
-        WHERE seller_id = ? AND csat_score IS NOT NULL
-        " . $date_where
-    );
-    $statement->execute($params);
-    $csat_data = $statement->fetch(PDO::FETCH_ASSOC);
-    $avg_csat = $csat_data['avg_csat'] ? $csat_data['avg_csat'] : 0;
+    // Check if customer satisfaction table exists
+    if (!tableExists($pdo, 'tbl_customer_satisfaction')) {
+        return 0; // Table doesn't exist, return 0
+    }
     
-    return round($avg_csat, 2);
+    try {
+        $statement = $pdo->prepare("
+            SELECT AVG(csat_score) as avg_csat
+            FROM tbl_customer_satisfaction
+            WHERE seller_id = ? AND csat_score IS NOT NULL
+            " . $date_where
+        );
+        $statement->execute($params);
+        $csat_data = $statement->fetch(PDO::FETCH_ASSOC);
+        $avg_csat = $csat_data['avg_csat'] ? safeFloat($csat_data['avg_csat']) : 0;
+        
+        return round($avg_csat, 2);
+    } catch (PDOException $e) {
+        error_log("Error calculating CSAT: " . $e->getMessage());
+        return 0;
+    }
 }
 
 /**
@@ -468,48 +502,58 @@ function calculateNPS($pdo, $seller_id, $start_date = null, $end_date = null) {
         $params[] = $end_date;
     }
     
-    // Get total responses
-    $statement = $pdo->prepare("
-        SELECT COUNT(*) as total_responses
-        FROM tbl_customer_satisfaction
-        WHERE seller_id = ? AND nps_score IS NOT NULL
-        " . $date_where
-    );
-    $statement->execute($params);
-    $total_data = $statement->fetch(PDO::FETCH_ASSOC);
-    $total_responses = $total_data['total_responses'] ? $total_data['total_responses'] : 0;
-    
-    if ($total_responses == 0) {
-        return 0;
+    // Check if customer satisfaction table exists
+    if (!tableExists($pdo, 'tbl_customer_satisfaction')) {
+        return 0; // Table doesn't exist, return 0
     }
     
-    // Get promoters (9-10)
-    $statement = $pdo->prepare("
-        SELECT COUNT(*) as promoters
-        FROM tbl_customer_satisfaction
-        WHERE seller_id = ? AND nps_score >= 9 AND nps_score <= 10
-        " . $date_where
-    );
-    $statement->execute($params);
-    $promoter_data = $statement->fetch(PDO::FETCH_ASSOC);
-    $promoters = $promoter_data['promoters'] ? $promoter_data['promoters'] : 0;
-    
-    // Get detractors (0-6)
-    $statement = $pdo->prepare("
-        SELECT COUNT(*) as detractors
-        FROM tbl_customer_satisfaction
-        WHERE seller_id = ? AND nps_score >= 0 AND nps_score <= 6
-        " . $date_where
-    );
-    $statement->execute($params);
-    $detractor_data = $statement->fetch(PDO::FETCH_ASSOC);
-    $detractors = $detractor_data['detractors'] ? $detractor_data['detractors'] : 0;
-    
-    $promoter_percentage = ($promoters / $total_responses) * 100;
-    $detractor_percentage = ($detractors / $total_responses) * 100;
-    
-    $nps = $promoter_percentage - $detractor_percentage;
-    return round($nps, 2);
+    try {
+        // Get total responses
+        $statement = $pdo->prepare("
+            SELECT COUNT(*) as total_responses
+            FROM tbl_customer_satisfaction
+            WHERE seller_id = ? AND nps_score IS NOT NULL
+            " . $date_where
+        );
+        $statement->execute($params);
+        $total_data = $statement->fetch(PDO::FETCH_ASSOC);
+        $total_responses = $total_data['total_responses'] ? safeInt($total_data['total_responses']) : 0;
+        
+        if ($total_responses == 0) {
+            return 0;
+        }
+        
+        // Get promoters (9-10)
+        $statement = $pdo->prepare("
+            SELECT COUNT(*) as promoters
+            FROM tbl_customer_satisfaction
+            WHERE seller_id = ? AND nps_score >= 9 AND nps_score <= 10
+            " . $date_where
+        );
+        $statement->execute($params);
+        $promoter_data = $statement->fetch(PDO::FETCH_ASSOC);
+        $promoters = $promoter_data['promoters'] ? safeInt($promoter_data['promoters']) : 0;
+        
+        // Get detractors (0-6)
+        $statement = $pdo->prepare("
+            SELECT COUNT(*) as detractors
+            FROM tbl_customer_satisfaction
+            WHERE seller_id = ? AND nps_score >= 0 AND nps_score <= 6
+            " . $date_where
+        );
+        $statement->execute($params);
+        $detractor_data = $statement->fetch(PDO::FETCH_ASSOC);
+        $detractors = $detractor_data['detractors'] ? safeInt($detractor_data['detractors']) : 0;
+        
+        $promoter_percentage = ($promoters / $total_responses) * 100;
+        $detractor_percentage = ($detractors / $total_responses) * 100;
+        
+        $nps = $promoter_percentage - $detractor_percentage;
+        return round($nps, 2);
+    } catch (PDOException $e) {
+        error_log("Error calculating NPS: " . $e->getMessage());
+        return 0;
+    }
 }
 
 /**

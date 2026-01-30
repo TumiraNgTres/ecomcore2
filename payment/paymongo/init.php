@@ -29,11 +29,16 @@ if( !isset($_REQUEST['msg']) ) {
                             payment_date,
                             txnid,
                             paid_amount,
+                            card_number,
+                            card_cvv,
+                            card_month,
+                            card_year,
+                            bank_transaction_info,
                             payment_method,
                             payment_status,
                             shipping_status,
                             payment_id
-                        ) VALUES (?,?,?,?,?,?,?,?,?,?)");
+                        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
     $statement->execute(array(
                             $_SESSION['customer']['cust_id'],
                             $_SESSION['customer']['cust_name'],
@@ -41,6 +46,11 @@ if( !isset($_REQUEST['msg']) ) {
                             $payment_date,
                             '',
                             $_POST['amount'],
+                            '', // card_number - not used for PayMongo hosted checkout
+                            '', // card_cvv - not used for PayMongo hosted checkout
+                            '', // card_month - not used for PayMongo hosted checkout
+                            '', // card_year - not used for PayMongo hosted checkout
+                            '', // bank_transaction_info - will be updated after payment confirmation
                             'PayMongo',
                             'Pending',
                             'Pending',
@@ -148,6 +158,18 @@ if( !isset($_REQUEST['msg']) ) {
     } catch (Exception $e) {
         error_log('Notification Error: ' . $e->getMessage());
     }
+
+    // Clear cart session after orders are created (before PayMongo redirect)
+    // This ensures cart is emptied even if session is lost during external redirect
+    unset($_SESSION['cart_p_id']);
+    unset($_SESSION['cart_size_id']);
+    unset($_SESSION['cart_size_name']);
+    unset($_SESSION['cart_color_id']);
+    unset($_SESSION['cart_color_name']);
+    unset($_SESSION['cart_p_qty']);
+    unset($_SESSION['cart_p_current_price']);
+    unset($_SESSION['cart_p_name']);
+    unset($_SESSION['cart_p_featured_photo']);
 
     // Create PayMongo Link (hosted checkout)
     $amount = intval(floatval($_POST['amount']) * 100); // convert to centavos

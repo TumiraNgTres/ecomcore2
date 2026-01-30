@@ -30,8 +30,17 @@ define('CART_ABANDONMENT_HOURS', 24);
 
 // Encryption key (in production, use environment variable)
 // Generate a secure key: bin2hex(random_bytes(32))
+// Set ECOMCORE_ENCRYPTION_KEY in your environment or .htaccess
 if (!defined('ENCRYPTION_KEY')) {
-    define('ENCRYPTION_KEY', 'ecomcore2-default-key-change-me!');
+    $env_key = getenv('ECOMCORE_ENCRYPTION_KEY');
+    if ($env_key && strlen($env_key) >= 32) {
+        define('ENCRYPTION_KEY', $env_key);
+    } else {
+        // WARNING: Default key - MUST change in production!
+        // Generate new key with: php -r "echo bin2hex(random_bytes(32));"
+        define('ENCRYPTION_KEY', 'ecomcore2-default-key-change-in-production-32chars');
+        error_log('WARNING: Using default ENCRYPTION_KEY. Set ECOMCORE_ENCRYPTION_KEY environment variable for production.');
+    }
 }
 
 // Allowed platforms for API integrations

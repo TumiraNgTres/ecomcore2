@@ -26,7 +26,7 @@ $seller_stats = $stmt->fetch(PDO::FETCH_ASSOC);
 // Get product review stats
 $stmt = $pdo->prepare("
     SELECT 
-        COUNT(r.rating_id) as total_reviews,
+        COUNT(r.rt_id) as total_reviews,
         AVG(r.rating) as avg_rating
     FROM tbl_rating r
     JOIN tbl_product p ON r.p_id = p.p_id
@@ -57,7 +57,7 @@ $stmt = $pdo->prepare("
     JOIN tbl_product p ON r.p_id = p.p_id
     LEFT JOIN tbl_customer c ON r.cust_id = c.cust_id
     WHERE p.seller_id = ? AND (r.status IS NULL OR r.status = 'active')
-    ORDER BY r.rating_id DESC
+    ORDER BY r.rt_id DESC
     LIMIT 20
 ");
 $stmt->execute([$seller_id]);

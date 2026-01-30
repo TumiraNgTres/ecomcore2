@@ -3,6 +3,7 @@
  * AI Smart Reply - Generate Suggestion Endpoint
  * Returns an AI-generated reply suggestion for the seller to review/edit/send
  */
+session_start();
 require_once('inc/config.php');
 require_once('../admin/inc/AIChatbotManager.php');
 require_once('../admin/inc/MessageManager.php');

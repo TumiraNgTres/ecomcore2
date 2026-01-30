@@ -26,13 +26,14 @@ if (!$order_id || !$seller_id) {
 
 // Verify this order belongs to this customer and is completed
 $stmt = $pdo->prepare("
-    SELECT o.*, p.seller_id, s.seller_name, sh.shop_name 
+    SELECT o.*, p.seller_id, s.seller_name, sh.shop_name, pay.payment_status, pay.delivery_status
     FROM tbl_order o
     JOIN tbl_product p ON o.product_id = p.p_id
     JOIN tbl_seller s ON p.seller_id = s.seller_id
+    JOIN tbl_payment pay ON o.payment_id = pay.payment_id
     LEFT JOIN tbl_shop sh ON s.seller_id = sh.seller_id
-    WHERE o.order_id = ? AND o.customer_id = ? AND p.seller_id = ?
-    AND o.order_status IN ('Completed', 'Delivered')
+    WHERE o.id = ? AND pay.customer_id = ? AND p.seller_id = ?
+    AND pay.delivery_status = 'Delivered'
 ");
 $stmt->execute([$order_id, $cust_id, $seller_id]);
 $order = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -134,10 +135,10 @@ $shop_name = $order['shop_name'] ?: $order['seller_name'];
                                 <div class="form-group">
                                     <label>Your Rating <span class="text-danger">*</span></label>
                                     <div class="star-rating-input" style="font-size: 32px; color: #ffc107;">
-                                        <?php for($i = 5; $i >= 1; $i--): ?>
+                                        <?php for($i = 1; $i <= 5; $i++): ?>
                                             <input type="radio" name="rating" value="<?php echo $i; ?>" id="star<?php echo $i; ?>" style="display: none;" <?php echo $i == 5 ? 'checked' : ''; ?>>
                                             <label for="star<?php echo $i; ?>" style="cursor: pointer; margin-right: 5px;">
-                                                <i class="fa fa-star-o star-icon" data-rating="<?php echo $i; ?>"></i>
+                                                <i class="fa fa-star star-icon" data-rating="<?php echo $i; ?>"></i>
                                             </label>
                                         <?php endfor; ?>
                                     </div>
@@ -161,21 +162,29 @@ $shop_name = $order['shop_name'] ?: $order['seller_name'];
                                 .star-rating-input label:hover .star-icon {
                                     color: #ffc107;
                                 }
-                                .star-rating-input input:checked ~ label .star-icon {
+                                .star-rating-input .star-icon {
                                     color: #ddd;
                                 }
-                                .star-rating-input input:checked + label .star-icon,
-                                .star-rating-input input:checked ~ input:checked + label .star-icon {
-                                    color: #ffc107;
+                                .star-rating-input label:hover .star-icon,
+                                .star-rating-input label:hover ~ label .star-icon {
+                                    color: #ddd;
+                                }
+                                /* Highlight stars up to the hovered one */
+                                .star-rating-input label {
+                                    display: inline-block;
                                 }
                             </style>
                             
                             <script>
-                                document.querySelectorAll('.star-rating-input label').forEach(function(label) {
-                                    label.addEventListener('click', function() {
-                                        var rating = this.querySelector('.star-icon').dataset.rating;
-                                        document.querySelectorAll('.star-icon').forEach(function(star) {
-                                            if (parseInt(star.dataset.rating) <= parseInt(rating)) {
+                                document.addEventListener('DOMContentLoaded', function() {
+                                    var labels = document.querySelectorAll('.star-rating-input label');
+                                    var stars = document.querySelectorAll('.star-icon');
+                                    
+                                    // Function to highlight stars
+                                    function highlightStars(rating) {
+                                        stars.forEach(function(star) {
+                                            var starRating = parseInt(star.dataset.rating);
+                                            if (starRating <= rating) {
                                                 star.classList.remove('fa-star-o');
                                                 star.classList.add('fa-star');
                                             } else {
@@ -183,13 +192,34 @@ $shop_name = $order['shop_name'] ?: $order['seller_name'];
                                                 star.classList.add('fa-star-o');
                                             }
                                         });
+                                    }
+                                    
+                                    // Click handler
+                                    labels.forEach(function(label) {
+                                        label.addEventListener('click', function() {
+                                            var rating = this.querySelector('.star-icon').dataset.rating;
+                                            highlightStars(parseInt(rating));
+                                        });
                                     });
-                                });
-                                
-                                // Initialize with 5 stars selected
-                                document.querySelectorAll('.star-icon').forEach(function(star) {
-                                    star.classList.remove('fa-star-o');
-                                    star.classList.add('fa-star');
+                                    
+                                    // Hover handler
+                                    labels.forEach(function(label) {
+                                        label.addEventListener('mouseenter', function() {
+                                            var rating = this.querySelector('.star-icon').dataset.rating;
+                                            highlightStars(parseInt(rating));
+                                        });
+                                    });
+                                    
+                                    // Reset on mouse leave
+                                    document.querySelector('.star-rating-input').addEventListener('mouseleave', function() {
+                                        var checkedInput = document.querySelector('input[name="rating"]:checked');
+                                        if (checkedInput) {
+                                            highlightStars(parseInt(checkedInput.value));
+                                        }
+                                    });
+                                    
+                                    // Initialize with 5 stars selected
+                                    highlightStars(5);
                                 });
                             </script>
                         <?php endif; ?>

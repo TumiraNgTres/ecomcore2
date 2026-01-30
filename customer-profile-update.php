@@ -119,7 +119,6 @@ if (isset($_POST['form1'])) {
                         $new_photo_name,
                         $_SESSION['customer']['cust_id']
                     ));
-            $_SESSION['customer']['cust_photo'] = $new_photo_name;
         } else {
             $statement = $pdo->prepare("UPDATE tbl_customer SET cust_name=?, cust_cname=?, cust_phone=?, cust_country=?, cust_address=?, cust_city=?, cust_state=?, cust_zip=? WHERE cust_id=?");
             $statement->execute(array(
@@ -135,16 +134,25 @@ if (isset($_POST['form1'])) {
                     ));
         }
        
+        // Refresh session data from database to ensure all fields are synced
+        $statement = $pdo->prepare("SELECT * FROM tbl_customer WHERE cust_id=?");
+        $statement->execute(array($_SESSION['customer']['cust_id']));
+        $updated_customer = $statement->fetch(PDO::FETCH_ASSOC);
+        
+        // Update all session variables with fresh database data
+        $_SESSION['customer']['cust_name'] = $updated_customer['cust_name'];
+        $_SESSION['customer']['cust_cname'] = $updated_customer['cust_cname'];
+        $_SESSION['customer']['cust_email'] = $updated_customer['cust_email'];
+        $_SESSION['customer']['cust_phone'] = $updated_customer['cust_phone'];
+        $_SESSION['customer']['cust_country'] = $updated_customer['cust_country'];
+        $_SESSION['customer']['cust_address'] = $updated_customer['cust_address'];
+        $_SESSION['customer']['cust_city'] = $updated_customer['cust_city'];
+        $_SESSION['customer']['cust_state'] = $updated_customer['cust_state'];
+        $_SESSION['customer']['cust_zip'] = $updated_customer['cust_zip'];
+        $_SESSION['customer']['cust_photo'] = $updated_customer['cust_photo'];
+        $_SESSION['customer']['cust_status'] = $updated_customer['cust_status'];
+        
         $success_message = LANG_VALUE_130;
-
-        $_SESSION['customer']['cust_name'] = $_POST['cust_name'];
-        $_SESSION['customer']['cust_cname'] = $_POST['cust_cname'];
-        $_SESSION['customer']['cust_phone'] = $_POST['cust_phone'];
-        $_SESSION['customer']['cust_country'] = $_POST['cust_country'];
-        $_SESSION['customer']['cust_address'] = $_POST['cust_address'];
-        $_SESSION['customer']['cust_city'] = $_POST['cust_city'];
-        $_SESSION['customer']['cust_state'] = $_POST['cust_state'];
-        $_SESSION['customer']['cust_zip'] = $_POST['cust_zip'];
     }
 }
 ?>
@@ -254,7 +262,7 @@ if (isset($_POST['form1'])) {
                         <!-- Photo Upload Section -->
                         <div class="photo-upload-section">
                             <?php if(!empty($_SESSION['customer']['cust_photo'])): ?>
-                                <img src="assets/uploads/<?php echo htmlspecialchars($_SESSION['customer']['cust_photo']); ?>" 
+                                <img src="assets/uploads/<?php echo htmlspecialchars($_SESSION['customer']['cust_photo']); ?>?v=<?php echo time(); ?>" 
                                      alt="Profile Photo" class="current-photo" id="photoPreview">
                             <?php else: ?>
                                 <div class="photo-placeholder" id="photoPlaceholder">

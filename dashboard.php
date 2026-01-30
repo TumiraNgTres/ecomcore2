@@ -352,7 +352,7 @@ $recentOrders = $statement->fetchAll(PDO::FETCH_ASSOC);
                 <div class="profile-card">
                     <div class="profile-header">
                         <?php if(!empty($customer['cust_photo'])): ?>
-                        <img src="assets/uploads/<?php echo htmlspecialchars($customer['cust_photo']); ?>" alt="Profile Photo" class="profile-avatar" style="object-fit: cover;">
+                        <img src="assets/uploads/<?php echo htmlspecialchars($customer['cust_photo']); ?>?v=<?php echo time(); ?>" alt="Profile Photo" class="profile-avatar" style="object-fit: cover;">
                         <?php else: ?>
                         <div class="profile-avatar">
                             <?php echo strtoupper(substr($customer['cust_name'], 0, 1)); ?>

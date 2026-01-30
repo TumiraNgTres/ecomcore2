@@ -3,28 +3,44 @@
 <?php
 $error_message = '';
 $success_message = '';
+
+// Generate CSRF token if not exists
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+
 if(isset($_POST['form1'])) {
-    $valid = 1;
-    if(empty($_POST['subject_text'])) {
-        $valid = 0;
-        $error_message .= 'Subject can not be empty\n';
-    }
-    if(empty($_POST['message_text'])) {
-        $valid = 0;
-        $error_message .= 'Message can not be empty\n';
-    }
-    if($valid == 1) {
-
-        $subject_text = strip_tags($_POST['subject_text']);
-        $message_text = strip_tags($_POST['message_text']);
-
-        // Getting Customer Email Address
-        $stmt_cust = $pdo->prepare("SELECT * FROM tbl_customer WHERE cust_id=?");
-        $stmt_cust->execute(array($_POST['cust_id']));
-        $cust_result = $stmt_cust->fetchAll(PDO::FETCH_ASSOC);                            
-        foreach ($cust_result as $cust_row) {
-            $cust_email = $cust_row['cust_email'];
+    // Validate CSRF token
+    if (!isset($_POST['csrf_token']) || $_POST['csrf_token'] !== $_SESSION['csrf_token']) {
+        $error_message = 'Invalid request. Please try again.';
+    } else {
+        $valid = 1;
+        if(empty($_POST['subject_text'])) {
+            $valid = 0;
+            $error_message .= 'Subject can not be empty\n';
         }
+        if(empty($_POST['message_text'])) {
+            $valid = 0;
+            $error_message .= 'Message can not be empty\n';
+        }
+        if($valid == 1) {
+
+            $subject_text = strip_tags($_POST['subject_text']);
+            $message_text = strip_tags($_POST['message_text']);
+
+            // Getting Customer Email Address
+            $cust_email = '';
+            $stmt_cust = $pdo->prepare("SELECT * FROM tbl_customer WHERE cust_id=?");
+            $stmt_cust->execute(array($_POST['cust_id']));
+            $cust_result = $stmt_cust->fetchAll(PDO::FETCH_ASSOC);                            
+            foreach ($cust_result as $cust_row) {
+                $cust_email = $cust_row['cust_email'];
+            }
+            
+            // Validate customer exists
+            if (empty($cust_email)) {
+                $error_message = 'Customer not found.';
+            } else {
 
         // Getting Admin Email Address
         $stmt_settings = $pdo->prepare("SELECT * FROM tbl_settings WHERE id=1");
@@ -39,22 +55,35 @@ if(isset($_POST['form1'])) {
         $stmt_pay->execute(array($_POST['payment_id']));
         $pay_result = $stmt_pay->fetchAll(PDO::FETCH_ASSOC);                            
         foreach ($pay_result as $pay_row) {
-        	
-        	if($pay_row['payment_method'] == 'PayPal'):
-        		$payment_details = '
+            $payment_details = '';
+            
+            if($pay_row['payment_method'] == 'PayPal'):
+                $payment_details = '
 Transaction Id: '.$pay_row['txnid'].'<br>
-        		';
-        	elseif($pay_row['payment_method'] == 'Stripe'):
-				$payment_details = '
+                ';
+            elseif($pay_row['payment_method'] == 'Stripe'):
+                $payment_details = '
 Transaction Id: '.$pay_row['txnid'].'<br>
 Card number: '.$pay_row['card_number'].'<br>
 Card CVV: '.$pay_row['card_cvv'].'<br>
 Card Month: '.$pay_row['card_month'].'<br>
 Card Year: '.$pay_row['card_year'].'<br>
-        		';
-              elseif($pay_row['payment_method'] == 'Cash on Delivery'):
-                  $payment_details = '\nCash on Delivery';
-        	endif;
+                ';
+            elseif($pay_row['payment_method'] == 'Cash on Delivery'):
+                $payment_details = 'Cash on Delivery';
+            elseif($pay_row['payment_method'] == 'PayMongo'):
+                $payment_details = '
+Transaction Id: '.$pay_row['txnid'].'<br>
+                ';
+            else:
+                $payment_details = 'Payment Method: '.$pay_row['payment_method'];
+                if(!empty($pay_row['txnid'])) {
+                    $payment_details .= '<br>Transaction Id: '.$pay_row['txnid'];
+                }
+                if(!empty($pay_row['bank_transaction_info'])) {
+                    $payment_details .= '<br>Info: '.$pay_row['bank_transaction_info'];
+                }
+            endif;
 
             $order_detail .= '
 Customer Name: '.$pay_row['customer_name'].'<br>
@@ -137,15 +166,17 @@ Unit Price: '.$ord_row['unit_price'].'<br>
             $success_message = 'Message saved, but email notification could not be sent.';
         }
 
-    }
+            } // end customer validation
+        } // end valid check
+    } // end CSRF validation
 }
 ?>
 <?php
 if($error_message != '') {
-    echo "<script>alert('".$error_message."')</script>";
+    echo "<script>alert(" . json_encode($error_message) . ")</script>";
 }
 if($success_message != '') {
-    echo "<script>alert('".$success_message."')</script>";
+    echo "<script>alert(" . json_encode($success_message) . ")</script>";
 }
 ?>
 
@@ -207,8 +238,9 @@ if($success_message != '') {
 										</div>
 										<div class="modal-body" style="font-size: 14px">
 											<form action="" method="post">
-                                                <input type="hidden" name="cust_id" value="<?php echo $row['customer_id']; ?>">
-                                                <input type="hidden" name="payment_id" value="<?php echo $row['payment_id']; ?>">
+                                                <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
+                                                <input type="hidden" name="cust_id" value="<?php echo htmlspecialchars($row['customer_id']); ?>">
+                                                <input type="hidden" name="payment_id" value="<?php echo htmlspecialchars($row['payment_id']); ?>">
 												<table class="table table-bordered">
 													<tr>
 														<td>Subject</td>

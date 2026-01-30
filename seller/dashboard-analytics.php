@@ -41,9 +41,9 @@ $granularity = isset($_GET['granularity']) ? $_GET['granularity'] : 'daily';
                         </div>
                         <div class="form-group" id="customDateRange" style="display: <?php echo $period_type == 'custom' ? 'inline-block' : 'none'; ?>; margin-left: 15px;">
                             <label>From:</label>
-                            <input type="date" name="custom_start" value="<?php echo $custom_start; ?>" class="form-control" style="margin-left: 5px;">
+                            <input type="date" name="custom_start" value="<?php echo htmlspecialchars($custom_start ?? '', ENT_QUOTES, 'UTF-8'); ?>" class="form-control" style="margin-left: 5px;">
                             <label style="margin-left: 10px;">To:</label>
-                            <input type="date" name="custom_end" value="<?php echo $custom_end; ?>" class="form-control" style="margin-left: 5px;">
+                            <input type="date" name="custom_end" value="<?php echo htmlspecialchars($custom_end ?? '', ENT_QUOTES, 'UTF-8'); ?>" class="form-control" style="margin-left: 5px;">
                         </div>
                         <div class="form-group" style="margin-left: 15px;">
                             <label>Granularity:</label>
@@ -298,417 +298,355 @@ $granularity = isset($_GET['granularity']) ? $_GET['granularity'] : 'daily';
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-$(document).ready(function() {
-    // Show/hide custom date range
-    $('#period_type').change(function() {
-        if ($(this).val() == 'custom') {
-            $('#customDateRange').show();
+// Analytics Dashboard Module - IIFE to avoid global variables
+(function() {
+    'use strict';
+    
+    // Private chart instances
+    var charts = {
+        revenue: null,
+        funnel: null,
+        customer: null
+    };
+    
+    // Utility function to get filter parameters
+    function getFilterParams() {
+        return {
+            period_type: $('#period_type').val(),
+            custom_start: $('input[name="custom_start"]').val(),
+            custom_end: $('input[name="custom_end"]').val(),
+            granularity: $('#granularity').val()
+        };
+    }
+    
+    // Load all dashboard data in a single API call (optimized)
+    function loadAllDashboardData() {
+        var params = getFilterParams();
+        params.action = 'get_all_dashboard_data';
+        
+        $.ajax({
+            url: 'dashboard-analytics-api.php',
+            type: 'GET',
+            data: params,
+            dataType: 'json',
+            success: function(response) {
+                if (response.success) {
+                    updateMetrics(response);
+                    drawRevenueChart(response.chart_data);
+                    drawFunnelChart(response.funnel_data);
+                    drawCustomerChart(response.customer_data);
+                    displaySocialMedia(response.social_data);
+                } else {
+                    console.error('API Error:', response.error);
+                    showErrorMessage('Error loading dashboard data: ' + (response.error || 'Unknown error'));
+                }
+            },
+            error: function(xhr, status, error) {
+                console.error('AJAX Error:', status, error);
+                console.error('Response:', xhr.responseText);
+                showErrorMessage('Error loading dashboard data. Please check the browser console for details.');
+            }
+        });
+    }
+    
+    function showErrorMessage(message) {
+        // Only alert once to avoid spam
+        if (!window._dashboardErrorShown) {
+            window._dashboardErrorShown = true;
+            alert(message);
+            setTimeout(function() { window._dashboardErrorShown = false; }, 5000);
+        }
+    }
+    
+    function updateMetrics(data) {
+        var metrics = data.metrics;
+        var trends = data.trends;
+        var revenue = data.revenue;
+
+        // Update revenue
+        $('#revenueValue').text('₱' + parseFloat(revenue.total).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+        updateTrend('revenueTrend', revenue.trend);
+
+        // Update CAC
+        $('#cacValue').text('₱' + parseFloat(metrics.cac).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+        updateTrend('cacTrend', trends.cac);
+
+        // Update CLV
+        $('#clvValue').text('₱' + parseFloat(metrics.clv).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
+        updateTrend('clvTrend', trends.clv);
+
+        // Update Conversion Rate
+        $('#conversionValue').text(parseFloat(metrics.conversion_rate).toFixed(2) + '%');
+        updateTrend('conversionTrend', trends.conversion_rate);
+
+        // Update Churn Rate
+        $('#churnValue').text(parseFloat(metrics.churn_rate).toFixed(2) + '%');
+        updateTrend('churnTrend', trends.churn_rate);
+
+        // Update Retention Rate
+        $('#retentionValue').text(parseFloat(metrics.customer_retention_rate).toFixed(2) + '%');
+        updateTrend('retentionTrend', trends.customer_retention_rate);
+
+        // Update CSAT
+        $('#csatValue').text(parseFloat(metrics.csat).toFixed(1));
+        updateTrend('csatTrend', trends.csat);
+
+        // Update NPS
+        $('#npsValue').text(parseInt(metrics.nps));
+        updateTrend('npsTrend', trends.nps);
+
+        // Update Abandoned Cart Rate
+        $('#abandonedCartValue').text(parseFloat(metrics.abandoned_cart_rate).toFixed(2) + '%');
+        updateTrend('abandonedCartTrend', trends.abandoned_cart_rate);
+
+        // Update Order Completion Rate
+        $('#orderCompletionValue').text(parseFloat(metrics.order_completion_rate).toFixed(2) + '%');
+        updateTrend('orderCompletionTrend', trends.order_completion_rate);
+
+        // Update Refund/Return Rate
+        $('#refundReturnValue').text(parseFloat(metrics.refund_return_rate).toFixed(2) + '%');
+        updateTrend('refundReturnTrend', trends.refund_return_rate);
+    }
+
+    function updateTrend(elementId, trend) {
+        var trendElement = $('#' + elementId);
+        if (trend > 0) {
+            trendElement.html('<i class="fa fa-arrow-up"></i> ' + Math.abs(trend).toFixed(2) + '%');
+            trendElement.css('color', '#4caf50');
+        } else if (trend < 0) {
+            trendElement.html('<i class="fa fa-arrow-down"></i> ' + Math.abs(trend).toFixed(2) + '%');
+            trendElement.css('color', '#f44336');
         } else {
-            $('#customDateRange').hide();
+            trendElement.html('<i class="fa fa-minus"></i> 0%');
+            trendElement.css('color', '#ff9800');
         }
-    });
-
-    // Load metrics
-    loadMetrics();
-    loadCharts();
-
-    // Auto-refresh every 5 minutes
-    setInterval(function() {
-        loadMetrics();
-        loadCharts();
-    }, 300000);
-});
-
-function loadMetrics() {
-    var periodType = $('#period_type').val();
-    var customStart = $('input[name="custom_start"]').val();
-    var customEnd = $('input[name="custom_end"]').val();
-    var granularity = $('#granularity').val();
-
-    $.ajax({
-        url: 'dashboard-analytics-api.php',
-        type: 'GET',
-        data: {
-            action: 'get_metrics',
-            period_type: periodType,
-            custom_start: customStart,
-            custom_end: customEnd,
-            granularity: granularity
-        },
-        dataType: 'json',
-        success: function(response) {
-            if (response.success) {
-                updateMetrics(response);
-            } else {
-                console.error('API Error:', response.error);
-                alert('Error loading metrics: ' + (response.error || 'Unknown error'));
-            }
-        },
-        error: function(xhr, status, error) {
-            console.error('AJAX Error:', status, error);
-            console.error('Response:', xhr.responseText);
-            alert('Error loading metrics. Please check the browser console for details.');
-        }
-    });
-}
-
-function updateMetrics(data) {
-    var metrics = data.metrics;
-    var trends = data.trends;
-    var revenue = data.revenue;
-
-    // Update revenue
-    $('#revenueValue').text('₱' + parseFloat(revenue.total).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
-    updateTrend('revenueTrend', revenue.trend);
-
-    // Update CAC
-    $('#cacValue').text('₱' + parseFloat(metrics.cac).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
-    updateTrend('cacTrend', trends.cac);
-
-    // Update CLV
-    $('#clvValue').text('₱' + parseFloat(metrics.clv).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}));
-    updateTrend('clvTrend', trends.clv);
-
-    // Update Conversion Rate
-    $('#conversionValue').text(parseFloat(metrics.conversion_rate).toFixed(2) + '%');
-    updateTrend('conversionTrend', trends.conversion_rate);
-
-    // Update Churn Rate
-    $('#churnValue').text(parseFloat(metrics.churn_rate).toFixed(2) + '%');
-    updateTrend('churnTrend', trends.churn_rate);
-
-    // Update Retention Rate
-    $('#retentionValue').text(parseFloat(metrics.customer_retention_rate).toFixed(2) + '%');
-    updateTrend('retentionTrend', trends.customer_retention_rate);
-
-    // Update CSAT
-    $('#csatValue').text(parseFloat(metrics.csat).toFixed(1));
-    updateTrend('csatTrend', trends.csat);
-
-    // Update NPS
-    $('#npsValue').text(parseInt(metrics.nps));
-    updateTrend('npsTrend', trends.nps);
-
-    // Update Abandoned Cart Rate
-    $('#abandonedCartValue').text(parseFloat(metrics.abandoned_cart_rate).toFixed(2) + '%');
-    updateTrend('abandonedCartTrend', trends.abandoned_cart_rate);
-
-    // Update Order Completion Rate
-    $('#orderCompletionValue').text(parseFloat(metrics.order_completion_rate).toFixed(2) + '%');
-    updateTrend('orderCompletionTrend', trends.order_completion_rate);
-
-    // Update Refund/Return Rate
-    $('#refundReturnValue').text(parseFloat(metrics.refund_return_rate).toFixed(2) + '%');
-    updateTrend('refundReturnTrend', trends.refund_return_rate);
-}
-
-function updateTrend(elementId, trend) {
-    var trendElement = $('#' + elementId);
-    if (trend > 0) {
-        trendElement.html('<i class="fa fa-arrow-up"></i> ' + Math.abs(trend).toFixed(2) + '%');
-        trendElement.css('color', '#4caf50');
-    } else if (trend < 0) {
-        trendElement.html('<i class="fa fa-arrow-down"></i> ' + Math.abs(trend).toFixed(2) + '%');
-        trendElement.css('color', '#f44336');
-    } else {
-        trendElement.html('<i class="fa fa-minus"></i> 0%');
-        trendElement.css('color', '#ff9800');
     }
-}
 
-function loadCharts() {
-    var periodType = $('#period_type').val();
-    var customStart = $('input[name="custom_start"]').val();
-    var customEnd = $('input[name="custom_end"]').val();
-    var granularity = $('#granularity').val();
+    function drawRevenueChart(data) {
+        var container = document.getElementById('revenueChartContainer');
+        if (!container) return;
 
-    // Load revenue chart
-    $.ajax({
-        url: 'dashboard-analytics-api.php',
-        type: 'GET',
-        data: {
-            action: 'get_revenue_chart',
-            period_type: periodType,
-            custom_start: customStart,
-            custom_end: customEnd,
-            granularity: granularity
-        },
-        dataType: 'json',
-        success: function(response) {
-            if (response.success && response.data) {
-                drawRevenueChart(response.data);
-            } else {
-                console.error('Chart Error:', response.error);
+        if (!data || !data.labels || data.labels.length === 0) {
+            container.innerHTML = '<p class="text-center text-muted">No revenue data available for the selected period.</p>';
+            if (charts.revenue) {
+                charts.revenue.destroy();
+                charts.revenue = null;
             }
-        },
-        error: function(xhr, status, error) {
-            console.error('Revenue Chart Error:', status, error);
+            return;
         }
-    });
-
-    // Load conversion funnel
-    $.ajax({
-        url: 'dashboard-analytics-api.php',
-        type: 'GET',
-        data: {
-            action: 'get_conversion_funnel',
-            period_type: periodType,
-            custom_start: customStart,
-            custom_end: customEnd
-        },
-        dataType: 'json',
-        success: function(response) {
-            if (response.success && response.data) {
-                drawFunnelChart(response.data);
-            } else {
-                console.error('Funnel Chart Error:', response.error);
-            }
-        },
-        error: function(xhr, status, error) {
-            console.error('Funnel Chart Error:', status, error);
+        
+        if (!document.getElementById('revenueChart')) {
+            container.innerHTML = '<canvas id="revenueChart" style="height: 300px;"></canvas>';
         }
-    });
-
-    // Load customer analytics
-    $.ajax({
-        url: 'dashboard-analytics-api.php',
-        type: 'GET',
-        data: {
-            action: 'get_customer_analytics',
-            period_type: periodType,
-            custom_start: customStart,
-            custom_end: customEnd
-        },
-        dataType: 'json',
-        success: function(response) {
-            if (response.success && response.data) {
-                drawCustomerChart(response.data);
-            } else {
-                console.error('Customer Chart Error:', response.error);
-            }
-        },
-        error: function(xhr, status, error) {
-            console.error('Customer Chart Error:', status, error);
+        var ctx = document.getElementById('revenueChart').getContext('2d');
+        
+        if (charts.revenue) {
+            charts.revenue.destroy();
         }
-    });
-
-    // Load social media
-    $.ajax({
-        url: 'dashboard-analytics-api.php',
-        type: 'GET',
-        data: {
-            action: 'get_social_media',
-            period_type: periodType,
-            custom_start: customStart,
-            custom_end: customEnd
-        },
-        dataType: 'json',
-        success: function(response) {
-            if (response.success && response.data) {
-                displaySocialMedia(response.data);
-            } else {
-                console.error('Social Media Error:', response.error);
-            }
-        },
-        error: function(xhr, status, error) {
-            console.error('Social Media Error:', status, error);
-        }
-    });
-}
-
-var revenueChart = null;
-function drawRevenueChart(data) {
-    var container = document.getElementById('revenueChartContainer');
-    if (!container) return;
-
-    if (!data || !data.labels || data.labels.length === 0) {
-        container.innerHTML = '<p class="text-center text-muted">No revenue data available for the selected period.</p>';
-        if (revenueChart) {
-            revenueChart.destroy();
-            revenueChart = null;
-        }
-        return;
-    }
-    
-    if (!document.getElementById('revenueChart')) {
-        container.innerHTML = '<canvas id="revenueChart" style="height: 300px;"></canvas>';
-    }
-    var ctx = document.getElementById('revenueChart').getContext('2d');
-    
-    if (revenueChart) {
-        revenueChart.destroy();
-    }
-    
-    revenueChart = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: data.labels,
-            datasets: [{
-                label: 'Revenue',
-                data: data.revenue,
-                borderColor: 'rgb(75, 192, 192)',
-                backgroundColor: 'rgba(75, 192, 192, 0.2)',
-                tension: 0.1,
-                yAxisID: 'y'
-            }, {
-                label: 'Orders',
-                data: data.orders,
-                borderColor: 'rgb(255, 99, 132)',
-                backgroundColor: 'rgba(255, 99, 132, 0.2)',
-                tension: 0.1,
-                yAxisID: 'y1'
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                y: {
-                    type: 'linear',
-                    display: true,
-                    position: 'left',
-                    beginAtZero: true
-                },
-                y1: {
-                    type: 'linear',
-                    display: true,
-                    position: 'right',
-                    beginAtZero: true,
-                    grid: {
-                        drawOnChartArea: false
+        
+        charts.revenue = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: data.labels,
+                datasets: [{
+                    label: 'Revenue',
+                    data: data.revenue,
+                    borderColor: 'rgb(75, 192, 192)',
+                    backgroundColor: 'rgba(75, 192, 192, 0.2)',
+                    tension: 0.1,
+                    yAxisID: 'y'
+                }, {
+                    label: 'Orders',
+                    data: data.orders,
+                    borderColor: 'rgb(255, 99, 132)',
+                    backgroundColor: 'rgba(255, 99, 132, 0.2)',
+                    tension: 0.1,
+                    yAxisID: 'y1'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        type: 'linear',
+                        display: true,
+                        position: 'left',
+                        beginAtZero: true
+                    },
+                    y1: {
+                        type: 'linear',
+                        display: true,
+                        position: 'right',
+                        beginAtZero: true,
+                        grid: {
+                            drawOnChartArea: false
+                        }
                     }
                 }
             }
+        });
+    }
+
+    function drawFunnelChart(data) {
+        var container = document.getElementById('funnelChartContainer');
+        if (!container) return;
+
+        if (!data) {
+            container.innerHTML = '<p class="text-center text-muted">No conversion funnel data available.</p>';
+            if (charts.funnel) {
+                charts.funnel.destroy();
+                charts.funnel = null;
+            }
+            return;
         }
-    });
-}
 
-var funnelChart = null;
-function drawFunnelChart(data) {
-    var container = document.getElementById('funnelChartContainer');
-    if (!container) return;
-
-    if (!data) {
-        container.innerHTML = '<p class="text-center text-muted">No conversion funnel data available.</p>';
-        if (funnelChart) {
-            funnelChart.destroy();
-            funnelChart = null;
+        if (!document.getElementById('funnelChart')) {
+            container.innerHTML = '<canvas id="funnelChart" style="height: 300px;"></canvas>';
         }
-        return;
+        var ctx = document.getElementById('funnelChart').getContext('2d');
+        
+        if (charts.funnel) {
+            charts.funnel.destroy();
+        }
+        
+        charts.funnel = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['Visitors', 'Carts Created', 'Orders Started', 'Orders Completed'],
+                datasets: [{
+                    label: 'Conversion Funnel',
+                    data: [data.visitors, data.carts_created, data.orders_started, data.orders_completed],
+                    backgroundColor: [
+                        'rgba(54, 162, 235, 0.6)',
+                        'rgba(255, 206, 86, 0.6)',
+                        'rgba(255, 99, 132, 0.6)',
+                        'rgba(75, 192, 192, 0.6)'
+                    ]
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: {
+                        beginAtZero: true
+                    }
+                }
+            }
+        });
     }
 
-    if (!document.getElementById('funnelChart')) {
-        container.innerHTML = '<canvas id="funnelChart" style="height: 300px;"></canvas>';
+    function drawCustomerChart(data) {
+        var container = document.getElementById('customerChartContainer');
+        if (!container) return;
+
+        if (!data || (data.new_customers === 0 && data.returning_customers === 0)) {
+            container.innerHTML = '<p class="text-center text-muted">No customer data available for the selected period.</p>';
+            if (charts.customer) {
+                charts.customer.destroy();
+                charts.customer = null;
+            }
+            return;
+        }
+        
+        if (!document.getElementById('customerChart')) {
+            container.innerHTML = '<canvas id="customerChart" style="height: 300px;"></canvas>';
+        }
+        var ctx = document.getElementById('customerChart').getContext('2d');
+        
+        if (charts.customer) {
+            charts.customer.destroy();
+        }
+        
+        charts.customer = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: ['New Customers', 'Returning Customers'],
+                datasets: [{
+                    data: [data.new_customers, data.returning_customers],
+                    backgroundColor: [
+                        'rgba(54, 162, 235, 0.6)',
+                        'rgba(75, 192, 192, 0.6)'
+                    ]
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false
+            }
+        });
     }
-    var ctx = document.getElementById('funnelChart').getContext('2d');
-    
-    if (funnelChart) {
-        funnelChart.destroy();
-    }
-    
-    funnelChart = new Chart(ctx, {
-        type: 'bar',
-        data: {
-            labels: ['Visitors', 'Carts Created', 'Orders Started', 'Orders Completed'],
-            datasets: [{
-                label: 'Conversion Funnel',
-                data: [data.visitors, data.carts_created, data.orders_started, data.orders_completed],
-                backgroundColor: [
-                    'rgba(54, 162, 235, 0.6)',
-                    'rgba(255, 206, 86, 0.6)',
-                    'rgba(255, 99, 132, 0.6)',
-                    'rgba(75, 192, 192, 0.6)'
-                ]
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            scales: {
-                y: {
-                    beginAtZero: true
+
+    function displaySocialMedia(data) {
+        var html = '<div class="row">';
+        
+        if (!data || Object.keys(data).length === 0) {
+            html += '<div class="col-md-12"><p class="text-center text-muted">No social media data available. <a href="dashboard-social-media.php">Add social media metrics</a></p></div>';
+        } else {
+            for (var platform in data) {
+                if (data.hasOwnProperty(platform)) {
+                    html += '<div class="col-md-3">';
+                    html += '<div class="info-box">';
+                    html += '<span class="info-box-icon bg-blue"><i class="fa fa-' + platform.toLowerCase() + '"></i></span>';
+                    html += '<div class="info-box-content">';
+                    html += '<span class="info-box-text">' + escapeHtml(platform) + '</span>';
+                    html += '<span class="info-box-number">' + (data[platform].followers || 0).toLocaleString() + '</span>';
+                    html += '<small>Followers</small>';
+                    html += '</div></div></div>';
                 }
             }
         }
+        
+        html += '</div>';
+        $('#socialMediaContent').html(html);
+    }
+    
+    // Escape HTML to prevent XSS
+    function escapeHtml(text) {
+        var div = document.createElement('div');
+        div.appendChild(document.createTextNode(text));
+        return div.innerHTML;
+    }
+    
+    // Load AI insights separately (still uses its own endpoint)
+    function loadAIInsights() {
+        $.ajax({
+            url: 'dashboard-ai-insights.php',
+            type: 'GET',
+            data: { action: 'get_recent', limit: 5 },
+            success: function(response) {
+                $('#aiInsightsContent').html(response);
+            },
+            error: function(xhr, status, error) {
+                console.error('AI Insights Error:', status, error);
+                $('#aiInsightsContent').html('<p class="text-center text-muted">Unable to load AI insights. <a href="dashboard-ai-insights.php">View all insights</a></p>');
+            }
+        });
+    }
+
+    // Initialize on document ready
+    $(document).ready(function() {
+        // Show/hide custom date range
+        $('#period_type').change(function() {
+            if ($(this).val() === 'custom') {
+                $('#customDateRange').show();
+            } else {
+                $('#customDateRange').hide();
+            }
+        });
+
+        // Load all dashboard data (single API call)
+        loadAllDashboardData();
+        
+        // Load AI insights separately
+        loadAIInsights();
+
+        // Auto-refresh every 5 minutes
+        setInterval(function() {
+            loadAllDashboardData();
+        }, 300000);
     });
-}
-
-var customerChart = null;
-function drawCustomerChart(data) {
-    var container = document.getElementById('customerChartContainer');
-    if (!container) return;
-
-    if (!data || (data.new_customers === 0 && data.returning_customers === 0)) {
-        container.innerHTML = '<p class="text-center text-muted">No customer data available for the selected period.</p>';
-        if (customerChart) {
-            customerChart.destroy();
-            customerChart = null;
-        }
-        return;
-    }
-    
-    if (!document.getElementById('customerChart')) {
-        container.innerHTML = '<canvas id="customerChart" style="height: 300px;"></canvas>';
-    }
-    var ctx = document.getElementById('customerChart').getContext('2d');
-    
-    if (customerChart) {
-        customerChart.destroy();
-    }
-    
-    customerChart = new Chart(ctx, {
-        type: 'doughnut',
-        data: {
-            labels: ['New Customers', 'Returning Customers'],
-            datasets: [{
-                data: [data.new_customers, data.returning_customers],
-                backgroundColor: [
-                    'rgba(54, 162, 235, 0.6)',
-                    'rgba(75, 192, 192, 0.6)'
-                ]
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false
-        }
-    });
-}
-
-function displaySocialMedia(data) {
-    var html = '<div class="row">';
-    
-    if (Object.keys(data).length === 0) {
-        html += '<div class="col-md-12"><p class="text-center text-muted">No social media data available. <a href="dashboard-social-media.php">Add social media metrics</a></p></div>';
-    } else {
-        for (var platform in data) {
-            html += '<div class="col-md-3">';
-            html += '<div class="info-box">';
-            html += '<span class="info-box-icon bg-blue"><i class="fa fa-' + platform.toLowerCase() + '"></i></span>';
-            html += '<div class="info-box-content">';
-            html += '<span class="info-box-text">' + platform + '</span>';
-            html += '<span class="info-box-number">' + data[platform].followers.toLocaleString() + '</span>';
-            html += '<small>Followers</small>';
-            html += '</div></div></div>';
-        }
-    }
-    
-    html += '</div>';
-    $('#socialMediaContent').html(html);
-}
-
-// Load AI insights
-$.ajax({
-    url: 'dashboard-ai-insights.php',
-    type: 'GET',
-    data: { action: 'get_recent', limit: 5 },
-    success: function(response) {
-        $('#aiInsightsContent').html(response);
-    },
-    error: function(xhr, status, error) {
-        console.error('AI Insights Error:', status, error);
-        $('#aiInsightsContent').html('<p class="text-center text-muted">Unable to load AI insights. <a href="dashboard-ai-insights.php">View all insights</a></p>');
-    }
-});
+})();
 </script>
 

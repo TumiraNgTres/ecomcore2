@@ -35,20 +35,20 @@ define("BASE_URL", "https://core2.lumino-ph.com/");
 define("SELLER_URL", BASE_URL . "seller" . "/");
 
 // Admin email for notifications
-define("ADMIN_EMAIL", "admin@yourdomain.com");
+define("ADMIN_EMAIL", "yabaigaming@gmail.com");
 
 // ==========================================
 // reCAPTCHA Configuration
 // Get your keys from: https://www.google.com/recaptcha/admin
 // ==========================================
-define('RECAPTCHA_SITE_KEY', 'your-site-key-here');
-define('RECAPTCHA_SECRET_KEY', 'your-secret-key-here');
-define('RECAPTCHA_ENABLED', false); // Set to true once you have valid keys
+define('RECAPTCHA_SITE_KEY', '6Ld-3VYsAAAAAKnaLnFixpFPjVWDQKOnxniqG2NU');
+define('RECAPTCHA_SECRET_KEY', '6Ld-3VYsAAAAAFykTifQR8ogfTBNsq_94AwxjT0R');
+define('RECAPTCHA_ENABLED', true); // Set to true once you have valid keys
 
 // ==========================================
 // Two-Factor Authentication (2FA) Settings
 // ==========================================
-define('TWO_FA_ENABLED', true);         // Enable/disable 2FA for seller
+define('TWO_FA_ENABLED', false);         // Enable/disable 2FA for seller
 define('TWO_FA_CODE_LENGTH', 6);         // OTP code length
 define('TWO_FA_CODE_EXPIRY', 300);        // OTP expiry in seconds (5 minutes)
 

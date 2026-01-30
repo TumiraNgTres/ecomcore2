@@ -28,11 +28,43 @@ if(!isset($_SESSION['seller'])) {
 $seller_id = $_SESSION['seller']['seller_id'];
 $action = isset($_GET['action']) ? $_GET['action'] : 'get_metrics';
 
-// Get date range parameters
+// Get date range parameters with validation
 $period_type = isset($_GET['period_type']) ? $_GET['period_type'] : 'last_30_days';
 $custom_start = isset($_GET['custom_start']) ? $_GET['custom_start'] : null;
 $custom_end = isset($_GET['custom_end']) ? $_GET['custom_end'] : null;
-$granularity = isset($_GET['granularity']) ? $_GET['granularity'] : 'daily'; // daily, weekly, monthly, quarterly, yearly
+$granularity = isset($_GET['granularity']) ? $_GET['granularity'] : 'daily';
+
+// Validate period_type against whitelist
+$allowed_periods = ['last_7_days', 'last_30_days', 'last_90_days', 'this_month', 'last_month', 'this_quarter', 'last_quarter', 'this_year', 'last_year', 'custom'];
+if (!in_array($period_type, $allowed_periods, true)) {
+    $period_type = 'last_30_days';
+}
+
+// Validate granularity against whitelist
+$allowed_granularity = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly'];
+if (!in_array($granularity, $allowed_granularity, true)) {
+    $granularity = 'daily';
+}
+
+// Validate custom date format (YYYY-MM-DD)
+if ($period_type === 'custom') {
+    if ($custom_start && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $custom_start)) {
+        $custom_start = null;
+    }
+    if ($custom_end && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $custom_end)) {
+        $custom_end = null;
+    }
+    // Ensure end date is not before start date
+    if ($custom_start && $custom_end && strtotime($custom_end) < strtotime($custom_start)) {
+        $temp = $custom_start;
+        $custom_start = $custom_end;
+        $custom_end = $temp;
+    }
+    // If either date is invalid, fall back to default
+    if (!$custom_start || !$custom_end) {
+        $period_type = 'last_30_days';
+    }
+}
 
 try {
     $date_range = getDateRange($period_type, $custom_start, $custom_end);
@@ -163,6 +195,113 @@ try {
         // Get social media metrics
         $social_data = getSocialMediaData($pdo, $seller_id, $start_date, $end_date);
         echo json_encode(array('success' => true, 'data' => $social_data));
+        break;
+    
+    case 'get_all_dashboard_data':
+        // Consolidated endpoint - fetches all dashboard data in a single request
+        // This reduces HTTP overhead from 5 requests to 1
+        
+        // Calculate all metrics
+        $metrics = array(
+            'cac' => calculateCAC($pdo, $seller_id, $start_date, $end_date),
+            'conversion_rate' => calculateConversionRate($pdo, $seller_id, $start_date, $end_date),
+            'clv' => calculateCLV($pdo, $seller_id, $start_date, $end_date),
+            'churn_rate' => calculateChurnRate($pdo, $seller_id, $start_date, $end_date),
+            'abandoned_cart_rate' => calculateAbandonedCartRate($pdo, $seller_id, $start_date, $end_date),
+            'order_completion_rate' => calculateOrderCompletionRate($pdo, $seller_id, $start_date, $end_date),
+            'customer_retention_rate' => calculateCustomerRetentionRate($pdo, $seller_id, $start_date, $end_date),
+            'refund_return_rate' => calculateRefundReturnRate($pdo, $seller_id, $start_date, $end_date),
+            'csat' => calculateCSAT($pdo, $seller_id, $start_date, $end_date),
+            'nps' => calculateNPS($pdo, $seller_id, $start_date, $end_date)
+        );
+        
+        // Calculate previous period metrics for comparison
+        $prev_metrics = array(
+            'cac' => calculateCAC($pdo, $seller_id, $prev_start_date, $prev_end_date),
+            'conversion_rate' => calculateConversionRate($pdo, $seller_id, $prev_start_date, $prev_end_date),
+            'clv' => calculateCLV($pdo, $seller_id, $prev_start_date, $prev_end_date),
+            'churn_rate' => calculateChurnRate($pdo, $seller_id, $prev_start_date, $prev_end_date),
+            'abandoned_cart_rate' => calculateAbandonedCartRate($pdo, $seller_id, $prev_start_date, $prev_end_date),
+            'order_completion_rate' => calculateOrderCompletionRate($pdo, $seller_id, $prev_start_date, $prev_end_date),
+            'customer_retention_rate' => calculateCustomerRetentionRate($pdo, $seller_id, $prev_start_date, $prev_end_date),
+            'refund_return_rate' => calculateRefundReturnRate($pdo, $seller_id, $prev_start_date, $prev_end_date),
+            'csat' => calculateCSAT($pdo, $seller_id, $prev_start_date, $prev_end_date),
+            'nps' => calculateNPS($pdo, $seller_id, $prev_start_date, $prev_end_date)
+        );
+        
+        // Calculate trends
+        $trends = array();
+        foreach ($metrics as $key => $value) {
+            $prev_value = $prev_metrics[$key];
+            if ($prev_value > 0) {
+                $change = (($value - $prev_value) / $prev_value) * 100;
+            } else {
+                $change = $value > 0 ? 100 : 0;
+            }
+            $trends[$key] = round($change, 2);
+        }
+        
+        // Get revenue data
+        $statement = $pdo->prepare("
+            SELECT SUM(p.paid_amount) as total_revenue, COUNT(DISTINCT p.payment_id) as total_orders
+            FROM tbl_payment p
+            INNER JOIN tbl_order o ON p.payment_id = o.payment_id
+            INNER JOIN tbl_product pr ON o.product_id = pr.p_id
+            WHERE pr.seller_id = ? AND p.payment_status = 'Completed'
+            AND p.payment_date BETWEEN ? AND ?
+        ");
+        $statement->execute(array($seller_id, $start_date, $end_date));
+        $revenue_data = $statement->fetch(PDO::FETCH_ASSOC);
+        $total_revenue = $revenue_data['total_revenue'] ? $revenue_data['total_revenue'] : 0;
+        $total_orders = $revenue_data['total_orders'] ? $revenue_data['total_orders'] : 0;
+        
+        // Get previous period revenue
+        $statement = $pdo->prepare("
+            SELECT SUM(p.paid_amount) as total_revenue
+            FROM tbl_payment p
+            INNER JOIN tbl_order o ON p.payment_id = o.payment_id
+            INNER JOIN tbl_product pr ON o.product_id = pr.p_id
+            WHERE pr.seller_id = ? AND p.payment_status = 'Completed'
+            AND p.payment_date BETWEEN ? AND ?
+        ");
+        $statement->execute(array($seller_id, $prev_start_date, $prev_end_date));
+        $prev_revenue_data = $statement->fetch(PDO::FETCH_ASSOC);
+        $prev_total_revenue = $prev_revenue_data['total_revenue'] ? $prev_revenue_data['total_revenue'] : 0;
+        
+        $revenue_trend = 0;
+        if ($prev_total_revenue > 0) {
+            $revenue_trend = (($total_revenue - $prev_total_revenue) / $prev_total_revenue) * 100;
+        } elseif ($total_revenue > 0) {
+            $revenue_trend = 100;
+        }
+        
+        // Get all chart data
+        $chart_data = getRevenueChartData($pdo, $seller_id, $start_date, $end_date, $granularity);
+        $funnel_data = getConversionFunnelData($pdo, $seller_id, $start_date, $end_date);
+        $customer_data = getCustomerAnalyticsData($pdo, $seller_id, $start_date, $end_date);
+        $social_data = getSocialMediaData($pdo, $seller_id, $start_date, $end_date);
+        
+        echo json_encode(array(
+            'success' => true,
+            'metrics' => $metrics,
+            'prev_metrics' => $prev_metrics,
+            'trends' => $trends,
+            'revenue' => array(
+                'total' => round($total_revenue, 2),
+                'orders' => $total_orders,
+                'trend' => round($revenue_trend, 2)
+            ),
+            'chart_data' => $chart_data,
+            'funnel_data' => $funnel_data,
+            'customer_data' => $customer_data,
+            'social_data' => $social_data,
+            'date_range' => array(
+                'start' => $start_date,
+                'end' => $end_date,
+                'prev_start' => $prev_start_date,
+                'prev_end' => $prev_end_date
+            )
+        ));
         break;
         
     default:

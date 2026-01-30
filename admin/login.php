@@ -175,7 +175,7 @@ if (!$.fn.tooltip) {
 }
 </script>
 <script src="js/app.min.js"></script>
-<script src="js/demo.js"></script>
+<!-- <script src="js/demo.js"></script> -->
 
 <?php echo CaptchaVerify::getScript(); ?>
 </body>

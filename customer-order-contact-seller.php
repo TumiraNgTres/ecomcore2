@@ -4,6 +4,11 @@ session_start();
 require_once('admin/inc/config.php');
 require_once('admin/inc/functions.php');
 require_once('admin/inc/CSRF_Protect.php');
+require_once('vendor/autoload.php');
+
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception;
+
 $csrf = new CSRF_Protect();
 
 if(!isset($_SESSION['customer'])) {
@@ -20,7 +25,7 @@ $csrf->verifyRequest();
 
 $payment_id = isset($_POST['payment_id']) ? trim($_POST['payment_id']) : '';
 $seller_key = isset($_POST['seller_id']) ? trim($_POST['seller_id']) : '';
-$subject = isset($_POST['subject']) ? trim($_POST['subject']) : '';
+$subject = isset($_POST['subject']) ? trim(strip_tags($_POST['subject'])) : '';
 $message_text = isset($_POST['message']) ? trim($_POST['message']) : '';
 
 if($payment_id === '' || $subject === '' || $message_text === '') {
@@ -74,25 +79,92 @@ if($seller_email === '') {
 $customer_name = $_SESSION['customer']['cust_name'];
 $customer_email = $_SESSION['customer']['cust_email'];
 
-$body = "
-    <html><body>
-    <h3>New message from {$customer_name}</h3>
-    <p><strong>Order ID:</strong> {$payment_id}</p>
-    <p><strong>Payment Status:</strong> {$payment['payment_status']}</p>
-    <p><strong>Shipping Status:</strong> {$payment['shipping_status']}</p>
-    <p><strong>Message:</strong></p>
-    <p>".nl2br(htmlspecialchars($message_text))."</p>
-    </body></html>
-";
+$body = '
+<html>
+<head>
+    <style>
+        body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+        .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+        .header { background: #f57224; color: white; padding: 15px; text-align: center; }
+        .content { padding: 20px; background: #f9f9f9; }
+        .order-info { background: white; padding: 15px; margin: 15px 0; border-radius: 5px; border-left: 4px solid #f57224; }
+        .message-box { background: white; padding: 15px; margin: 15px 0; border-radius: 5px; }
+        .footer { text-align: center; padding: 15px; font-size: 12px; color: #666; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h2>New Message from Customer</h2>
+        </div>
+        <div class="content">
+            <p>You have received a new message from <strong>'.htmlspecialchars($customer_name).'</strong> regarding an order.</p>
+            
+            <div class="order-info">
+                <h4>Order Information</h4>
+                <p><strong>Order ID:</strong> '.htmlspecialchars($payment_id).'</p>
+                <p><strong>Payment Status:</strong> '.htmlspecialchars($payment['payment_status']).'</p>
+                <p><strong>Shipping Status:</strong> '.htmlspecialchars($payment['shipping_status'] ?? 'N/A').'</p>
+            </div>
+            
+            <div class="message-box">
+                <h4>Customer Message</h4>
+                <p>'.nl2br(htmlspecialchars($message_text)).'</p>
+            </div>
+            
+            <p><strong>Reply to:</strong> <a href="mailto:'.htmlspecialchars($customer_email).'">'.htmlspecialchars($customer_email).'</a></p>
+        </div>
+        <div class="footer">
+            <p>This email was sent from your e-commerce platform.</p>
+        </div>
+    </div>
+</body>
+</html>
+';
 
-$headers = "From: {$customer_name} <{$customer_email}>\r\n";
-$headers .= "Reply-To: {$customer_email}\r\n";
-$headers .= "MIME-Version: 1.0\r\n";
-$headers .= "Content-Type: text/html; charset=UTF-8\r\n";
+// Send email using PHPMailer with SMTP
+$email_sent = false;
+$email_error = '';
 
-@mail($seller_email, $subject, $body, $headers);
+try {
+    $mail = new PHPMailer(true);
+    
+    // Server settings
+    $mail->isSMTP();
+    $mail->Host       = SMTP_HOST;
+    $mail->SMTPAuth   = true;
+    $mail->Username   = SMTP_USER;
+    $mail->Password   = SMTP_PASS;
+    $mail->SMTPSecure = SMTP_SECURE;
+    $mail->Port       = SMTP_PORT;
+    
+    // Recipients
+    $mail->setFrom(MAIL_FROM, MAIL_FROM_NAME);
+    $mail->addAddress($seller_email, $seller_name);
+    $mail->addReplyTo($customer_email, $customer_name);
+    
+    // Content
+    $mail->isHTML(true);
+    $mail->Subject = '[Order #'.$payment_id.'] '.$subject;
+    $mail->Body    = $body;
+    $mail->AltBody = "New message from $customer_name regarding Order #$payment_id\n\n" .
+                     "Payment Status: {$payment['payment_status']}\n" .
+                     "Shipping Status: ".($payment['shipping_status'] ?? 'N/A')."\n\n" .
+                     "Message:\n$message_text\n\n" .
+                     "Reply to: $customer_email";
+    
+    $mail->send();
+    $email_sent = true;
+} catch (Exception $e) {
+    $email_error = $mail->ErrorInfo;
+    error_log("Customer contact seller email failed: " . $email_error);
+}
 
-$_SESSION['order_flash_success'] = 'Your message has been sent to the seller.';
+if($email_sent) {
+    $_SESSION['order_flash_success'] = 'Your message has been sent to the seller successfully.';
+} else {
+    $_SESSION['order_flash_error'] = 'Failed to send your message. Please try again later or contact support.';
+}
+
 header('location: '.BASE_URL.'customer-order.php');
 exit;
-

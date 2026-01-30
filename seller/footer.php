@@ -26,7 +26,7 @@
 	<script src="../admin/js/on-off-switch.js"></script>
     <script src="../admin/js/on-off-switch-onload.js"></script>
     <script src="../admin/js/clipboard.min.js"></script>
-	<script src="../admin/js/demo.js"></script>
+<!-- <script src="../admin/js/demo.js"></script> -->
 	<script src="../admin/js/summernote.js"></script>
 	<script>
 		if ($.fn.bootstrapTooltip) {
