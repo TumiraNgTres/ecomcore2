@@ -3,16 +3,38 @@
  * AI Smart Reply - Generate Suggestion Endpoint
  * Returns an AI-generated reply suggestion for the seller to review/edit/send
  */
-session_start();
+// Start session if not already started
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+
+// Debug logging
+error_log("AI Suggest Debug: Session ID: " . session_id());
+error_log("AI Suggest Debug: Session Data: " . print_r($_SESSION, true));
+error_log("AI Suggest Debug: Cookies: " . print_r($_COOKIE, true));
+
 require_once('inc/config.php');
 require_once('../admin/inc/AIChatbotManager.php');
 require_once('../admin/inc/MessageManager.php');
 
 header('Content-Type: application/json');
 
+// TEMPORARY DEBUG: Output session info
+$debug_info = [
+    'session_id' => session_id(),
+    'session_status' => session_status(),
+    'has_seller_session' => isset($_SESSION['seller']),
+    'session_keys' => array_keys($_SESSION ?? []),
+    'cookie_names' => array_keys($_COOKIE ?? [])
+];
+
 // Check seller authentication (session already started in config.php)
 if (!isset($_SESSION['seller'])) {
-    echo json_encode(['success' => false, 'error' => 'Not authenticated']);
+    echo json_encode([
+        'success' => false, 
+        'error' => 'Not authenticated',
+        'debug' => $debug_info
+    ]);
     exit;
 }
 
@@ -42,9 +64,14 @@ if (!$conversation) {
     exit;
 }
 
+
 try {
     $messageManager = new MessageManager($pdo);
     $aiManager = new AIChatbotManager($pdo, $messageManager);
+    
+    // IMPORTANT: Link the managers together (this was missing!)
+    $messageManager->setAIChatbot($aiManager);
+    $aiManager->setMessageManager($messageManager);
     
     $result = $aiManager->generateSuggestion($conversation_id);
     
@@ -52,5 +79,6 @@ try {
     
 } catch (Exception $e) {
     error_log("AI suggestion endpoint error: " . $e->getMessage());
-    echo json_encode(['success' => false, 'error' => 'Failed to generate suggestion']);
+    echo json_encode(['success' => false, 'error' => 'Failed to generate suggestion: ' . $e->getMessage()]);
 }
+

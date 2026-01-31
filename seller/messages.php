@@ -612,8 +612,24 @@ function getAISuggestion(conversationId) {
         },
         body: 'conversation_id=' + conversationId
     })
-    .then(response => response.json())
-    .then(data => {
+    .then(response => {
+        // First check if response is ok
+        if (!response.ok) {
+            return response.text().then(text => {
+                throw new Error('HTTP ' + response.status + ': ' + text.substring(0, 200));
+            });
+        }
+        return response.text(); // Get as text first
+    })
+    .then(text => {
+        // Try to parse as JSON
+        let data;
+        try {
+            data = JSON.parse(text);
+        } catch (e) {
+            throw new Error('Invalid JSON response: ' + text.substring(0, 200));
+        }
+        
         btn.disabled = false;
         btn.classList.remove('loading');
         btn.innerHTML = '<i class="fa fa-magic"></i>';
@@ -623,7 +639,12 @@ function getAISuggestion(conversationId) {
             textContainer.textContent = data.suggestion;
             card.style.display = 'block';
         } else {
-            alert('Could not generate suggestion: ' + (data.error || 'Unknown error'));
+            // Show debug info if available
+            let errorMsg = 'Could not generate suggestion: ' + (data.error || 'Unknown error');
+            if (data.debug) {
+                errorMsg += '\n\nDebug Info:\n' + JSON.stringify(data.debug, null, 2);
+            }
+            alert(errorMsg);
         }
     })
     .catch(error => {
@@ -631,7 +652,7 @@ function getAISuggestion(conversationId) {
         btn.disabled = false;
         btn.classList.remove('loading');
         btn.innerHTML = '<i class="fa fa-magic"></i>';
-        alert('Failed to get AI suggestion');
+        alert('Failed to get AI suggestion\n\nDetails: ' + error.message);
     });
 }
 

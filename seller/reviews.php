@@ -194,8 +194,8 @@ $product_reviews = $stmt->fetchAll(PDO::FETCH_ASSOC);
                                     <?php echo htmlspecialchars($review['comment'] ?: '(No comment)'); ?>
                                 </p>
                                 <small class="text-muted">
-                                    By <?php echo htmlspecialchars($review['cust_name']); ?> 
-                                    • <?php echo date('M d, Y', strtotime($review['created_at'])); ?>
+                                    <i class="fa fa-user"></i> <?php echo htmlspecialchars($review['cust_name']); ?> 
+                                    • <i class="fa fa-clock-o"></i> <?php echo date('M d, Y', strtotime($review['created_at'])); ?>
                                 </small>
                             </div>
                         <?php endforeach; ?>
@@ -228,7 +228,7 @@ $product_reviews = $stmt->fetchAll(PDO::FETCH_ASSOC);
                                     <?php echo htmlspecialchars($review['comment'] ?: '(No comment)'); ?>
                                 </p>
                                 <small class="text-muted">
-                                    By <?php echo htmlspecialchars($review['cust_name']); ?>
+                                    <i class="fa fa-user"></i> <?php echo htmlspecialchars($review['cust_name']); ?>
                                 </small>
                             </div>
                         <?php endforeach; ?>

@@ -202,13 +202,13 @@ $seller_flagged = $stmt->fetchColumn();
             <table class="table table-bordered table-hover">
                 <thead>
                     <tr>
-                        <th width="50">ID</th>
-                        <th>Rating</th>
-                        <th><?php echo $review_type === 'seller' ? 'Shop' : 'Product'; ?></th>
-                        <th>Comment</th>
-                        <th>Customer</th>
-                        <th>Status</th>
-                        <th width="150">Actions</th>
+                        <th width="50"><i class="fa fa-hashtag"></i> ID</th>
+                        <th><i class="fa fa-star"></i> Rating</th>
+                        <th><i class="fa fa-cube"></i> <?php echo $review_type === 'seller' ? 'Shop' : 'Product'; ?></th>
+                        <th><i class="fa fa-comment"></i> Comment</th>
+                        <th><i class="fa fa-user"></i> Customer</th>
+                        <th><i class="fa fa-info-circle"></i> Status</th>
+                        <th width="150"><i class="fa fa-cogs"></i> Actions</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -301,8 +301,8 @@ $seller_flagged = $stmt->fetchColumn();
                                                     <p><strong><?php echo $review_type === 'seller' ? 'Shop' : 'Product'; ?>:</strong>
                                                         <?php echo htmlspecialchars($review_type === 'seller' ? ($review['shop_name'] ?: $review['seller_name']) : $review['p_name']); ?>
                                                     </p>
-                                                    <p><strong>Customer:</strong> <?php echo htmlspecialchars($review['cust_name']); ?></p>
-                                                    <p><strong>Comment:</strong></p>
+                                                    <p><strong><i class="fa fa-user"></i> Customer:</strong> <?php echo htmlspecialchars($review['cust_name']); ?></p>
+                                                    <p><strong><i class="fa fa-comment"></i> Comment:</strong></p>
                                                     <div style="background: #f5f5f5; padding: 10px; border-radius: 5px;">
                                                         <?php echo nl2br(htmlspecialchars($review['comment'] ?: '(No comment)')); ?>
                                                     </div>

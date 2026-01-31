@@ -13,6 +13,9 @@ class AIChatbotManager {
     private $apiKey;
     private $apiEndpoint = 'https://api.openai.com/v1/chat/completions';
     
+    // Google Gemini API configuration
+    private $geminiEndpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent';
+    
     public function __construct($pdo) {
         $this->pdo = $pdo;
     }
@@ -157,6 +160,9 @@ class AIChatbotManager {
             // Generate AI response
             $aiResponse = $this->callOpenAI($context, $lastMessage['message_content'], $settings);
             
+            // DEBUG: Log what we got from OpenAI
+            error_log("AI generateSuggestion debug - aiResponse: " . print_r($aiResponse, true));
+            
             if ($aiResponse && isset($aiResponse['content'])) {
                 return [
                     'success' => true,
@@ -164,6 +170,13 @@ class AIChatbotManager {
                     'confidence' => $aiResponse['confidence'] ?? 0.8,
                     'tokens_used' => $aiResponse['total_tokens'] ?? 0
                 ];
+            }
+            
+            // DEBUG: Log why we're failing
+            if (!$aiResponse) {
+                error_log("AI generateSuggestion debug - callOpenAI returned false");
+            } else {
+                error_log("AI generateSuggestion debug - aiResponse missing 'content' key. Keys: " . implode(', ', array_keys($aiResponse)));
             }
             
             return ['success' => false, 'error' => 'Failed to generate suggestion'];
@@ -225,7 +238,18 @@ class AIChatbotManager {
                 // Use global API key if seller doesn't have their own
                 if (empty($settings['api_key_encrypted']) && !empty($globalSettings['api_key_encrypted'])) {
                     $settings['api_key_encrypted'] = $globalSettings['api_key_encrypted'];
+                    error_log("AI Settings: Using global API key for seller $sellerId");
                 }
+                
+                // CRITICAL FIX: Use global ai_provider if seller doesn't have it set
+                if (empty($settings['ai_provider']) && !empty($globalSettings['ai_provider'])) {
+                    error_log("AI Settings: Seller ai_provider is empty ('" . ($settings['ai_provider'] ?? 'NULL') . "'), inheriting global: " . $globalSettings['ai_provider']);
+                    $settings['ai_provider'] = $globalSettings['ai_provider'];
+                } else {
+                    error_log("AI Settings: Seller ai_provider already set to: " . ($settings['ai_provider'] ?? 'NULL'));
+                }
+                
+                error_log("AI Settings: Final ai_provider for seller $sellerId: " . ($settings['ai_provider'] ?? 'NULL'));
                 
                 // If seller AI is disabled, don't respond
                 if (!$settings['enabled']) {
@@ -396,6 +420,20 @@ class AIChatbotManager {
      * Call OpenAI API to generate response
      */
     private function callOpenAI($context, $customerMessage, $settings) {
+        // Route to appropriate AI provider
+        $provider = $settings['ai_provider'] ?? 'openai';
+        
+        error_log("====== callOpenAI called ======");
+        error_log("Provider from settings: " . $provider);
+        error_log("Settings keys: " . implode(", ", array_keys($settings)));
+        
+        if ($provider === 'gemini') {
+            error_log("Routing to callGemini...");
+            return $this->callGemini($context, $customerMessage, $settings);
+        }
+        
+        error_log("Continuing with OpenAI...");
+        
         // Decrypt API key
         $apiKey = $this->decryptAPIKey($settings['api_key_encrypted']);
         if (!$apiKey) {
@@ -460,7 +498,14 @@ class AIChatbotManager {
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         $responseTime = (microtime(true) - $startTime) * 1000; // ms
+        $curlError = curl_error($ch);
         curl_close($ch);
+        
+        // Check for cURL errors
+        if ($response === false) {
+            error_log("OpenAI API cURL error: " . $curlError);
+            return false;
+        }
         
         if ($httpCode !== 200) {
             error_log("OpenAI API error: " . $response);
@@ -487,6 +532,166 @@ class AIChatbotManager {
             'completion_tokens' => $completionTokens,
             'total_tokens' => $responseData['usage']['total_tokens'] ?? 0,
             'cost' => $cost,
+            'response_time_ms' => round($responseTime)
+        ];
+    }
+
+    /**
+     * Call Google Gemini API to generate response
+     */
+    private function callGemini($context, $customerMessage, $settings) {
+        error_log("====== callGemini START ======");
+        error_log("Settings received: " . print_r($settings, true));
+        
+        // Gemini API keys are plain text (AIza...), not encrypted like OpenAI keys
+        // So we use the key directly from settings
+        $apiKey = $settings['api_key_encrypted'] ?? null;
+        error_log("API Key from settings: " . substr($apiKey ?? 'NULL', 0, 20) . "...");
+        
+        if (!$apiKey) {
+            // Use global API key if seller doesn't have one
+            error_log("No seller API key, fetching global settings...");
+            $globalSettings = $this->getGlobalSettings();
+            error_log("Global settings: " . print_r($globalSettings, true));
+            $apiKey = $globalSettings['api_key_encrypted'] ?? null;
+            error_log("API Key from global: " . substr($apiKey ?? 'NULL', 0, 20) . "...");
+        }
+        
+        if (!$apiKey) {
+            error_log("ERROR: No Gemini API key available");
+            return false;
+        }
+        
+        error_log("API Key validated, length: " . strlen($apiKey));
+
+        
+        // Build system prompt
+        $systemPrompt = $settings['system_prompt'] ?: "You are a helpful customer service assistant for an e-commerce store.";
+        
+        // Add shop context to system prompt
+        if (!empty($context['knowledge'])) {
+            $systemPrompt .= "\n\nShop Information:\n";
+            foreach ($context['knowledge'] as $kb) {
+                $systemPrompt .= "- " . $kb['title'] . ": " . substr($kb['content'], 0, 200) . "\n";
+            }
+        }
+        
+        // Add product context
+        if (!empty($context['products'])) {
+            $systemPrompt .= "\n\nAvailable Products:\n";
+            foreach (array_slice($context['products'], 0, 5) as $product) {
+                $systemPrompt .= "- " . $product['p_name'] . " (₱" . $product['p_current_price'] . ")\n";
+            }
+        }
+        
+        // Build conversation history text
+        $conversationText = $systemPrompt . "\n\n";
+        foreach ($context['history'] as $msg) {
+            $role = $msg['role'] === 'user' ? 'Customer' : 'Assistant';
+            $conversationText .= "$role: " . $msg['content'] . "\n";
+        }
+        
+        // Prepare Gemini API request
+        $requestData = [
+            'contents' => [
+                [
+                    'parts' => [
+                        ['text' => $conversationText]
+                    ]
+                ]
+            ],
+            'generationConfig' => [
+                'temperature' => (float)$settings['temperature'],
+                'maxOutputTokens' => (int)$settings['max_tokens']
+            ]
+        ];
+        
+        // Make API call
+        $startTime = microtime(true);
+        
+        // Build URL with dynamic model from settings
+        $model = $settings['ai_model'] ?? 'gemini-pro';
+        
+        // Use v1beta API as confirmed by ListModels
+        $baseUrl = 'https://generativelanguage.googleapis.com/v1beta/models/' . $model . ':generateContent';
+        $url = $baseUrl . '?key=' . $apiKey;
+        
+        error_log("Gemini API URL: " . $baseUrl);
+        error_log("Gemini Model: " . $model);
+        
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($requestData));
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'Content-Type: application/json'
+        ]);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $responseTime = (microtime(true) - $startTime) * 1000; // ms
+        $curlError = curl_error($ch);
+        curl_close($ch);
+        
+        // Check for cURL errors
+        if ($response === false) {
+            error_log("Gemini API cURL error: " . $curlError);
+            return false;
+        }
+        
+        if ($httpCode !== 200) {
+            error_log("Gemini API error (HTTP $httpCode): " . $response);
+            error_log("Request URL: " . $this->geminiEndpoint);
+            error_log("Request data: " . json_encode($requestData));
+            return false;
+        }
+        
+        error_log("Gemini API success! Response length: " . strlen($response));
+        error_log("Response preview: " . substr($response, 0, 200));
+
+        
+        $responseData = json_decode($response, true);
+        
+        // Check if response was blocked or filtered
+        if (isset($responseData['promptFeedback']['blockReason'])) {
+            error_log("Gemini content blocked: " . $responseData['promptFeedback']['blockReason']);
+            return false;
+        }
+        
+        // Check if candidate exists and has content
+        if (!isset($responseData['candidates'][0])) {
+            error_log("Gemini: No candidates in response");
+            return false;
+        }
+        
+        $candidate = $responseData['candidates'][0];
+        
+        // Check for finish reason (SAFETY, etc.)
+        if (isset($candidate['finishReason']) && $candidate['finishReason'] !== 'STOP') {
+            error_log("Gemini finish reason: " . $candidate['finishReason']);
+            // Continue anyway, might still have partial content
+        }
+        
+        if (!isset($candidate['content']['parts'][0]['text'])) {
+            error_log("Invalid Gemini response format: " . print_r($responseData, true));
+            return false;
+        }
+        
+        $content = $candidate['content']['parts'][0]['text'];
+        
+        // Gemini doesn't provide token counts in the same way, estimate them
+        $promptTokens = str_word_count($conversationText) * 1.3; // rough estimate
+        $completionTokens = str_word_count($content) * 1.3; // rough estimate
+        
+        return [
+            'content' => $content,
+            'confidence' => 0.85,
+            'model' => 'gemini-pro',
+            'prompt_tokens' => (int)$promptTokens,
+            'completion_tokens' => (int)$completionTokens,
+            'total_tokens' => (int)($promptTokens + $completionTokens),
+            'cost' => 0, // Gemini free tier
             'response_time_ms' => round($responseTime)
         ];
     }

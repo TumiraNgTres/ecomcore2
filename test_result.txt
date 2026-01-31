@@ -1,0 +1,113 @@
+Starting Model List Test...
+
+Request URL: https://generativelanguage.googleapis.com/v1beta/models?key=AIzaSyB79_ysNz8aWgc4HrJTRzcHt-SzaTrbZYc
+API Key (first 10): AIzaSyB79_...
+HTTP Code: 200
+SUCCESS! API is working.
+
+Available Gemini Models:
+------------------------
+Name: gemini-2.5-flash
+Full: models/gemini-2.5-flash
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-2.5-pro
+Full: models/gemini-2.5-pro
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-2.0-flash
+Full: models/gemini-2.0-flash
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-2.0-flash-001
+Full: models/gemini-2.0-flash-001
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-2.0-flash-exp-image-generation
+Full: models/gemini-2.0-flash-exp-image-generation
+Methods: generateContent, countTokens, bidiGenerateContent
+
+Name: gemini-2.0-flash-lite-001
+Full: models/gemini-2.0-flash-lite-001
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-2.0-flash-lite
+Full: models/gemini-2.0-flash-lite
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-exp-1206
+Full: models/gemini-exp-1206
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-2.5-flash-preview-tts
+Full: models/gemini-2.5-flash-preview-tts
+Methods: countTokens, generateContent
+
+Name: gemini-2.5-pro-preview-tts
+Full: models/gemini-2.5-pro-preview-tts
+Methods: countTokens, generateContent, batchGenerateContent
+
+Name: gemini-flash-latest
+Full: models/gemini-flash-latest
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-flash-lite-latest
+Full: models/gemini-flash-lite-latest
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-pro-latest
+Full: models/gemini-pro-latest
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-2.5-flash-lite
+Full: models/gemini-2.5-flash-lite
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-2.5-flash-image
+Full: models/gemini-2.5-flash-image
+Methods: generateContent, countTokens, batchGenerateContent
+
+Name: gemini-2.5-flash-preview-09-2025
+Full: models/gemini-2.5-flash-preview-09-2025
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-2.5-flash-lite-preview-09-2025
+Full: models/gemini-2.5-flash-lite-preview-09-2025
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-3-pro-preview
+Full: models/gemini-3-pro-preview
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-3-flash-preview
+Full: models/gemini-3-flash-preview
+Methods: generateContent, countTokens, createCachedContent, batchGenerateContent
+
+Name: gemini-3-pro-image-preview
+Full: models/gemini-3-pro-image-preview
+Methods: generateContent, countTokens, batchGenerateContent
+
+Name: gemini-robotics-er-1.5-preview
+Full: models/gemini-robotics-er-1.5-preview
+Methods: generateContent, countTokens
+
+Name: gemini-2.5-computer-use-preview-10-2025
+Full: models/gemini-2.5-computer-use-preview-10-2025
+Methods: generateContent, countTokens
+
+Name: gemini-embedding-001
+Full: models/gemini-embedding-001
+Methods: embedContent, countTextTokens, countTokens, asyncBatchEmbedContent
+
+Name: gemini-2.5-flash-native-audio-latest
+Full: models/gemini-2.5-flash-native-audio-latest
+Methods: countTokens, bidiGenerateContent
+
+Name: gemini-2.5-flash-native-audio-preview-09-2025
+Full: models/gemini-2.5-flash-native-audio-preview-09-2025
+Methods: countTokens, bidiGenerateContent
+
+Name: gemini-2.5-flash-native-audio-preview-12-2025
+Full: models/gemini-2.5-flash-native-audio-preview-12-2025
+Methods: countTokens, bidiGenerateContent
+

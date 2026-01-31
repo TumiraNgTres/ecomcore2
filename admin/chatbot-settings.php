@@ -6,6 +6,7 @@ if ($_POST) {
     if (isset($_POST['save_global_settings'])) {
         // Save global AI settings
         $apiKey = trim($_POST['api_key']);
+        $aiProvider = $_POST['ai_provider'] ?? 'openai';
         $aiModel = $_POST['ai_model'];
         $temperature = (float)$_POST['temperature'];
         $maxTokens = (int)$_POST['max_tokens'];
@@ -25,6 +26,7 @@ if ($_POST) {
             $stmt = $pdo->prepare("
                 UPDATE tbl_ai_chatbot_settings SET
                 api_key_encrypted = ?,
+                ai_provider = ?,
                 ai_model = ?,
                 temperature = ?,
                 max_tokens = ?,
@@ -36,17 +38,17 @@ if ($_POST) {
                 updated_at = NOW()
                 WHERE seller_id IS NULL
             ");
-            $success = $stmt->execute([$apiKey, $aiModel, $temperature, $maxTokens, $systemPrompt, 
+            $success = $stmt->execute([$apiKey, $aiProvider, $aiModel, $temperature, $maxTokens, $systemPrompt, 
                                        $personalityTone, $confidenceThreshold, $monthlyCostLimit, $enabled]);
         } else {
             // Insert new settings
             $stmt = $pdo->prepare("
                 INSERT INTO tbl_ai_chatbot_settings 
-                (seller_id, api_key_encrypted, ai_model, temperature, max_tokens, system_prompt, 
+                (seller_id, api_key_encrypted, ai_provider, ai_model, temperature, max_tokens, system_prompt, 
                  personality_tone, confidence_threshold, monthly_cost_limit, enabled)
-                VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
-            $success = $stmt->execute([$apiKey, $aiModel, $temperature, $maxTokens, $systemPrompt, 
+            $success = $stmt->execute([$apiKey, $aiProvider, $aiModel, $temperature, $maxTokens, $systemPrompt, 
                                        $personalityTone, $confidenceThreshold, $monthlyCostLimit, $enabled]);
         }
         
@@ -78,6 +80,17 @@ if ($_POST) {
         $stmt = $pdo->prepare("UPDATE tbl_ai_chatbot_settings SET current_month_cost = 0");
         $stmt->execute();
         $success_message = "Monthly costs reset successfully!";
+    }
+    
+    if (isset($_GET['delete_kb'])) {
+        // Delete knowledge base entry
+        $kbId = (int)$_GET['delete_kb'];
+        $stmt = $pdo->prepare("DELETE FROM tbl_ai_knowledge_base WHERE kb_id = ? AND seller_id IS NULL");
+        if ($stmt->execute([$kbId])) {
+            $success_message = "Knowledge base entry deleted successfully!";
+        } else {
+            $error_message = "Failed to delete knowledge base entry.";
+        }
     }
 }
 
@@ -194,23 +207,40 @@ $sellerSettingsCount = $stmt->fetch(PDO::FETCH_ASSOC)['count'];
                             <p class="help-block">Master switch for AI chatbot functionality</p>
                         </div>
                         
+                        
                         <div class="form-group">
-                            <label>OpenAI API Key *</label>
+                            <label>AI Provider *</label>
+                            <select class="form-control" name="ai_provider" id="ai_provider">
+                                <option value="openai" <?php echo ($globalSettings['ai_provider'] ?? 'openai') == 'openai' ? 'selected' : ''; ?>>OpenAI (GPT Models)</option>
+                                <option value="gemini" <?php echo ($globalSettings['ai_provider'] ?? '') == 'gemini' ? 'selected' : ''; ?>>Google Gemini (FREE)</option>
+                            </select>
+                            <p class="help-block">
+                                <strong>Google Gemini</strong>: Free tier with 1,500 requests/day, no credit card required<br>
+                                <strong>OpenAI</strong>: Paid API with superior quality, requires payment method
+                            </p>
+                        </div>
+                        
+                        <div class="form-group">
+                            <label><span id="provider-label">API Key</span> *</label>
                             <input type="password" class="form-control" name="api_key" 
                                    value="<?php echo htmlspecialchars($globalSettings['api_key_encrypted'] ?? ''); ?>" 
-                                   placeholder="sk-...">
-                            <p class="help-block">Get your API key from <a href="https://platform.openai.com/api-keys" target="_blank">OpenAI Platform</a></p>
+                                   placeholder="" id="api_key_input">
+                            <p class="help-block" id="api_key_help">
+                                <!-- Dynamic content will be set by JavaScript -->
+                            </p>
                         </div>
                         
                         <div class="row">
                             <div class="col-md-6">
                                 <div class="form-group">
                                     <label>AI Model</label>
-                                    <select class="form-control" name="ai_model">
-                                        <option value="gpt-3.5-turbo" <?php echo ($globalSettings['ai_model'] ?? '') == 'gpt-3.5-turbo' ? 'selected' : ''; ?>>GPT-3.5 Turbo (Faster, Cheaper)</option>
-                                        <option value="gpt-4" <?php echo ($globalSettings['ai_model'] ?? '') == 'gpt-4' ? 'selected' : ''; ?>>GPT-4 (Smarter, More Expensive)</option>
-                                        <option value="gpt-4-turbo" <?php echo ($globalSettings['ai_model'] ?? '') == 'gpt-4-turbo' ? 'selected' : ''; ?>>GPT-4 Turbo</option>
+                                    <select class="form-control" name="ai_model" id="ai_model">
+                                        <!-- Options will be populated by JavaScript based on provider -->
+                                        <option value="<?php echo htmlspecialchars($globalSettings['ai_model'] ?? 'gpt-3.5-turbo'); ?>">
+                                            <?php echo htmlspecialchars($globalSettings['ai_model'] ?? 'gpt-3.5-turbo'); ?>
+                                        </option>
                                     </select>
+                                    <p class="help-block" id="model_help">Select the AI model to use</p>
                                 </div>
                             </div>
                             
@@ -312,6 +342,15 @@ $sellerSettingsCount = $stmt->fetch(PDO::FETCH_ASSOC)['count'];
                                 <span class="label label-success">Configured</span>
                             <?php else: ?>
                                 <span class="label label-warning">Not Set</span>
+                            <?php endif; ?>
+                        </dd>
+                        
+                        <dt>AI Provider:</dt>
+                        <dd>
+                            <?php if ($globalSettings && $globalSettings['ai_provider'] == 'gemini'): ?>
+                                <span class="label label-info">Gemini (Free)</span>
+                            <?php else: ?>
+                                <span class="label label-primary">OpenAI</span>
                             <?php endif; ?>
                         </dd>
                         
@@ -434,5 +473,80 @@ $sellerSettingsCount = $stmt->fetch(PDO::FETCH_ASSOC)['count'];
         </div>
     </div>
 </div>
+
+<script>
+// Dynamic form updates based on AI provider
+document.addEventListener('DOMContentLoaded', function() {
+    const providerSelect = document.getElementById('ai_provider');
+    const apiKeyLabel = document.getElementById('provider-label');
+    const apiKeyInput = document.getElementById('api_key_input');
+    const apiKeyHelp = document.getElementById('api_key_help');
+    const modelSelect = document.getElementById('ai_model');
+    const modelHelp = document.getElementById('model_help');
+    
+    // Model options for each provider
+    const modelOptions = {
+        'openai': [
+            { value: 'gpt-3.5-turbo', label: 'GPT-3.5 Turbo (Faster, Cheaper)' },
+            { value: 'gpt-4', label: 'GPT-4 (Smarter, More Expensive)' },
+            { value: 'gpt-4-turbo', label: 'GPT-4 Turbo' }
+        ],
+        'gemini': [
+            { value: 'gemini-flash-latest', label: 'Gemini Flash (Fastest, FREE)' },
+            { value: 'gemini-pro-latest', label: 'Gemini Pro (Smarter, FREE)' },
+            { value: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash (Newest)' }
+        ]
+    };
+    
+    function updateFormForProvider() {
+        const provider = providerSelect.value;
+        
+        // Update API key field
+        if (provider === 'gemini') {
+            apiKeyLabel.textContent = 'Google Gemini API Key';
+            apiKeyInput.placeholder = 'AIza...';
+            apiKeyHelp.innerHTML = 'Get your FREE API key from <a href="https://makersuite.google.com/app/apikey" target="_blank">Google AI Studio</a>';
+        } else {
+            apiKeyLabel.textContent = 'OpenAI API Key';
+            apiKeyInput.placeholder = 'sk-...';
+            apiKeyHelp.innerHTML = 'Get your API key from <a href="https://platform.openai.com/api-keys" target="_blank">OpenAI Platform</a>';
+        }
+        
+        // Update model dropdown
+        const currentModel = modelSelect.value;
+        modelSelect.innerHTML = ''; // Clear existing options
+        
+        const models = modelOptions[provider] || modelOptions['openai'];
+        models.forEach(model => {
+            const option = document.createElement('option');
+            option.value = model.value;
+            option.textContent = model.label;
+            // Keep selection if model exists for new provider
+            if (model.value === currentModel) {
+                option.selected = true;
+            }
+            modelSelect.appendChild(option);
+        });
+        
+        // If current model doesn't exist for this provider, select first option
+        if (!modelSelect.querySelector('option[selected]')) {
+            modelSelect.selectedIndex = 0;
+        }
+        
+        // Update help text
+        if (provider === 'gemini') {
+            modelHelp.textContent = 'All Gemini models are FREE with generous limits';
+        } else {
+            modelHelp.textContent = 'OpenAI models are paid with varying costs';
+        }
+    }
+    
+    // Update on page load
+    updateFormForProvider();
+    
+    // Update when provider changes
+    providerSelect.addEventListener('change', updateFormForProvider);
+});
+</script>
 
 <?php require_once('footer.php'); ?>

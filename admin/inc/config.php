@@ -17,26 +17,26 @@ header("Permissions-Policy: geolocation=(), camera=(), microphone=()");
 $dbhost = 'localhost';
 
 // Database Name
-// $dbname = 'ecommerceweb';
-$dbname = 'core2_ecommerce';
+$dbname = 'ecommerceweb';
+// $dbname = 'core2_ecommerce';
 
 // Database Username
-// $dbuser = 'root';
-$dbuser = 'core2_corelum1';
+$dbuser = 'root';
+// $dbuser = 'core2_corelum1';
 
 // Database Password
-// $dbpass = '';
-$dbpass = '@@sB!cj4rBGoAghI';
+$dbpass = '';
+// $dbpass = '@@sB!cj4rBGoAghI';
 
 // Defining base url
-define("BASE_URL", "https://core2.lumino-ph.com/");
-// Or your actual domain: "http://localhost/ecomcore2/"
+define("BASE_URL", "http://localhost/ecomcore2/");
+// Or your actual domain: "https://core2.lumino-ph.com/"
 
 // Getting Admin url
 define("ADMIN_URL", BASE_URL . "admin" . "/");
 
 // Admin email for notifications
-define("ADMIN_EMAIL", "yabaigaming@gmail.com");
+define("ADMIN_EMAIL", "[EMAIL_ADDRESS]");
 
 // ==========================================
 // reCAPTCHA Configuration
@@ -44,12 +44,12 @@ define("ADMIN_EMAIL", "yabaigaming@gmail.com");
 // ==========================================
 define('RECAPTCHA_SITE_KEY', '6Ld-3VYsAAAAAKnaLnFixpFPjVWDQKOnxniqG2NU');
 define('RECAPTCHA_SECRET_KEY', '6Ld-3VYsAAAAAFykTifQR8ogfTBNsq_94AwxjT0R');
-define('RECAPTCHA_ENABLED', true); // Set to true once you have valid keys
+define('RECAPTCHA_ENABLED', false); // Set to true once you have valid keys
 
 // ==========================================
 // Two-Factor Authentication (2FA) Settings
 // ==========================================
-define('TWO_FA_ENABLED', true);        // Enable/disable 2FA for admin
+define('TWO_FA_ENABLED', false);        // Enable/disable 2FA for admin
 define('TWO_FA_CODE_LENGTH', 6);        // OTP code length
 define('TWO_FA_CODE_EXPIRY', 300);       // OTP expiry in seconds (5 minutes)
 

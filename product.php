@@ -645,19 +645,84 @@ if($success_message1 != '') {
                                             $aiSummarizer = new AIReviewSummarizer($pdo);
                                             $aiSummary = $aiSummarizer->getProductSummary($_REQUEST['id']);
                                             
-                                            if ($aiSummary && !empty($aiSummary['summary_content'])) {
+                                            if ($aiSummary) {
                                                 ?>
-                                                <div class="ai-summary-card" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); border-radius: 12px; padding: 20px; margin-bottom: 25px; border: 1px solid #e0e0e0;">
-                                                    <div style="display: flex; align-items: center; margin-bottom: 15px;">
-                                                        <i class="fa fa-magic" style="font-size: 20px; color: #667eea; margin-right: 10px;"></i>
-                                                        <h4 style="margin: 0; color: #333;">AI Review Summary</h4>
-                                                        <span style="margin-left: auto; font-size: 12px; color: #666;">Based on <?php echo $total; ?> reviews</span>
+                                                <div class="ai-summary-card" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 15px; padding: 25px; margin-bottom: 30px; box-shadow: 0 10px 30px rgba(0,0,0,0.15); color: white;">
+                                                    <div style="display: flex; align-items: center; margin-bottom: 20px;">
+                                                        <i class="fa fa-robot" style="font-size: 28px; margin-right: 12px;"></i>
+                                                        <h3 style="margin: 0; font-weight: 600;">AI-Powered Review Analysis</h3>
+                                                        <span style="margin-left: auto; background: rgba(255,255,255,0.2); padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 500;">
+                                                            <i class="fa fa-users"></i> <?php echo $total; ?> Reviews Analyzed
+                                                        </span>
                                                     </div>
-                                                    <div style="background: white; padding: 15px; border-radius: 8px; margin-bottom: 10px;">
-                                                        <?php echo nl2br(htmlspecialchars($aiSummary['summary_content'])); ?>
+                                                    
+                                                    <!-- Sentiment Badge -->
+                                                    <div style="margin-bottom: 20px;">
+                                                        <?php 
+                                                        $sentiment = $aiSummary['sentiment'] ?? 'positive';
+                                                        $sentimentColors = [
+                                                            'positive' => ['bg' => '#10b981', 'icon' => 'fa-smile-o'],
+                                                            'mixed' => ['bg' => '#f59e0b', 'icon' => 'fa-meh-o'],
+                                                            'negative' => ['bg' => '#ef4444', 'icon' => 'fa-frown-o']
+                                                        ];
+                                                        $sentimentStyle = $sentimentColors[$sentiment] ?? $sentimentColors['positive'];
+                                                        ?>
+                                                        <div style="display: inline-block; background: <?php echo $sentimentStyle['bg']; ?>; padding: 8px 16px; border-radius: 25px; font-size: 14px; font-weight: 600;">
+                                                            <i class="fa <?php echo $sentimentStyle['icon']; ?>"></i> 
+                                                            Overall Sentiment: <?php echo ucfirst($sentiment); ?>
+                                                        </div>
                                                     </div>
-                                                    <div style="font-size: 11px; color: #999;">
-                                                        <i class="fa fa-clock-o"></i> Summary updated <?php echo date('M d, Y', strtotime($aiSummary['created_at'])); ?>
+                                                    
+                                                    <!-- Summary Text -->
+                                                    <div style="background: rgba(255,255,255,0.95); padding: 20px; border-radius: 10px; margin-bottom: 20px; color: #333;">
+                                                        <p style="margin: 0; line-height: 1.7; font-size: 15px;">
+                                                            <strong style="color: #667eea;"><i class="fa fa-quote-left"></i> Summary:</strong><br>
+                                                            <?php echo htmlspecialchars($aiSummary['summary'] ?? $aiSummary['summary_content'] ?? 'No summary available'); ?>
+                                                        </p>
+                                                    </div>
+                                                    
+                                                    <!-- Pros and Cons -->
+                                                    <div class="row" style="margin-bottom: 15px;">
+                                                        <?php if (!empty($aiSummary['pros'])): ?>
+                                                        <div class="col-md-6" style="margin-bottom: 15px;">
+                                                            <div style="background: rgba(16, 185, 129, 0.15); padding: 15px; border-radius: 10px; border-left: 4px solid #10b981;">
+                                                                <h5 style="margin: 0 0 12px 0; color: white; font-weight: 600;">
+                                                                    <i class="fa fa-thumbs-up"></i> What Customers Love
+                                                                </h5>
+                                                                <ul style="margin: 0; padding-left: 20px; color: white;">
+                                                                    <?php foreach ($aiSummary['pros'] as $pro): ?>
+                                                                        <li style="margin-bottom: 8px; line-height: 1.5;"><?php echo htmlspecialchars($pro); ?></li>
+                                                                    <?php endforeach; ?>
+                                                                </ul>
+                                                            </div>
+                                                        </div>
+                                                        <?php endif; ?>
+                                                        
+                                                        <?php if (!empty($aiSummary['cons'])): ?>
+                                                        <div class="col-md-6">
+                                                            <div style="background: rgba(251, 191, 36, 0.15); padding: 15px; border-radius: 10px; border-left: 4px solid #f59e0b;">
+                                                                <h5 style="margin: 0 0 12px 0; color: white; font-weight: 600;">
+                                                                    <i class="fa fa-exclamation-triangle"></i> Areas to Consider
+                                                                </h5>
+                                                                <ul style="margin: 0; padding-left: 20px; color: white;">
+                                                                    <?php foreach ($aiSummary['cons'] as $con): ?>
+                                                                        <li style="margin-bottom: 8px; line-height: 1.5;"><?php echo htmlspecialchars($con); ?></li>
+                                                                    <?php endforeach; ?>
+                                                                </ul>
+                                                            </div>
+                                                        </div>
+                                                        <?php endif; ?>
+                                                    </div>
+                                                    
+                                                    <!-- Footer -->
+                                                    <div style="display: flex; align-items: center; justify-content: space-between; font-size: 11px; opacity: 0.8; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 12px;">
+                                                        <span>
+                                                            <i class="fa fa-clock-o"></i> 
+                                                            Last updated: <?php echo isset($aiSummary['updated_at']) ? date('M d, Y g:i A', strtotime($aiSummary['updated_at'])) : date('M d, Y', strtotime($aiSummary['created_at'] ?? 'now')); ?>
+                                                        </span>
+                                                        <span>
+                                                            <i class="fa fa-magic"></i> Powered by AI
+                                                        </span>
                                                     </div>
                                                 </div>
                                                 <?php

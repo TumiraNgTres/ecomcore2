@@ -7,6 +7,7 @@
 class AIReviewSummarizer {
     private $pdo;
     private $apiEndpoint = 'https://api.openai.com/v1/chat/completions';
+    private $geminiEndpoint = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent';
     
     public function __construct($pdo) {
         $this->pdo = $pdo;
@@ -78,14 +79,17 @@ class AIReviewSummarizer {
     }
     
     /**
-     * Generate AI summary using OpenAI
+     * Generate AI summary using OpenAI or Gemini
      */
     private function generateAISummary($reviews, $entityType) {
-        $apiKey = $this->getAPIKey();
-        if (!$apiKey) {
+        $apiConfig = $this->getAPIKey();
+        if (!$apiConfig) {
             // Fallback to simple summary without AI
             return $this->generateSimpleSummary($reviews);
         }
+        
+        $provider = $apiConfig['provider'];
+        $apiKey = $apiConfig['key'];
         
         // Prepare review text
         $reviewText = "";
@@ -113,6 +117,17 @@ Respond in JSON format:
     \"cons\": [\"con1\"]
 }";
         
+        if ($provider === 'gemini') {
+            return $this->callGeminiForReview($apiKey, $systemPrompt, $reviewText, $reviews);
+        } else {
+            return $this->callOpenAIForReview($apiKey, $systemPrompt, $reviewText, $reviews);
+        }
+    }
+    
+    /**
+     * Call OpenAI for review summary
+     */
+    private function callOpenAIForReview($apiKey, $systemPrompt, $reviewText, $reviews) {
         $requestData = [
             'model' => 'gpt-3.5-turbo',
             'messages' => [
@@ -135,10 +150,17 @@ Respond in JSON format:
         
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
         curl_close($ch);
         
+        // Check for cURL errors
+        if ($response === false) {
+            error_log("AIReviewSummarizer: OpenAI cURL error - " . $curlError);
+            return $this->generateSimpleSummary($reviews);
+        }
+        
         if ($httpCode !== 200) {
-            error_log("AIReviewSummarizer: API error - " . $response);
+            error_log("AIReviewSummarizer: OpenAI API error - " . $response);
             return $this->generateSimpleSummary($reviews);
         }
         
@@ -146,6 +168,88 @@ Respond in JSON format:
         $content = $data['choices'][0]['message']['content'] ?? null;
         
         if ($content) {
+            // Parse JSON from response
+            $parsed = json_decode($content, true);
+            if ($parsed) {
+                return [
+                    'sentiment' => $parsed['sentiment'] ?? 'positive',
+                    'summary' => $parsed['summary'] ?? '',
+                    'pros' => $parsed['pros'] ?? [],
+                    'cons' => $parsed['cons'] ?? []
+                ];
+            }
+        }
+        
+        return $this->generateSimpleSummary($reviews);
+    }
+    
+    /**
+     * Call Gemini for review summary
+     */
+    private function callGeminiForReview($apiKey, $systemPrompt, $reviewText, $reviews) {
+        $prompt = $systemPrompt . "\n\nHere are the reviews:\n\n" . $reviewText;
+        
+        $requestData = [
+            'contents' => [
+                [
+                    'parts' => [
+                        ['text' => $prompt]
+                    ]
+                ]
+            ],
+            'generationConfig' => [
+                'temperature' => 0.3,
+                'maxOutputTokens' => 300
+            ]
+        ];
+        
+        $url = $this->geminiEndpoint . '?key=' . $apiKey;
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($requestData));
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'Content-Type: application/json'
+        ]);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
+        curl_close($ch);
+        
+        // Check for cURL errors
+        if ($response === false) {
+            error_log("AIReviewSummarizer: Gemini cURL error - " . $curlError);
+            return $this->generateSimpleSummary($reviews);
+        }
+        
+        if ($httpCode !== 200) {
+            error_log("AIReviewSummarizer: Gemini API error (HTTP $httpCode) - " . $response);
+            return $this->generateSimpleSummary($reviews);
+        }
+        
+        $data = json_decode($response, true);
+        
+        // Check if response was blocked or filtered
+        if (isset($data['promptFeedback']['blockReason'])) {
+            error_log("AIReviewSummarizer: Gemini content blocked - " . $data['promptFeedback']['blockReason']);
+            return $this->generateSimpleSummary($reviews);
+        }
+        
+        // Check if candidate exists
+        if (!isset($data['candidates'][0])) {
+            error_log("AIReviewSummarizer: Gemini no candidates in response");
+            return $this->generateSimpleSummary($reviews);
+        }
+        
+        $candidate = $data['candidates'][0];
+        $content = $candidate['content']['parts'][0]['text'] ?? null;
+        
+        if ($content) {
+            // Gemini sometimes wraps JSON in markdown code blocks, strip them
+            $content = preg_replace('/^```json\s*|\s*```$/m', '', $content);
+            
             // Parse JSON from response
             $parsed = json_decode($content, true);
             if ($parsed) {
@@ -245,16 +349,22 @@ Respond in JSON format:
     }
     
     /**
-     * Get OpenAI API key from settings
+     * Get API key and provider from settings
      */
     private function getAPIKey() {
         $stmt = $this->pdo->query("
-            SELECT api_key_encrypted FROM tbl_ai_chatbot_settings 
+            SELECT api_key_encrypted, ai_provider FROM tbl_ai_chatbot_settings 
             WHERE seller_id IS NULL AND enabled = 1 
             LIMIT 1
         ");
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        return $row ? $row['api_key_encrypted'] : null;
+        if (!$row) {
+            return null;
+        }
+        return [
+            'key' => $row['api_key_encrypted'],
+            'provider' => $row['ai_provider'] ?? 'openai'
+        ];
     }
     
     /**

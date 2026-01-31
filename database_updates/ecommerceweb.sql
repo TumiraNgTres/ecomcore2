@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Jan 25, 2026 at 07:10 AM
+-- Generation Time: Jan 30, 2026 at 01:22 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.4.13
 
@@ -87,6 +87,7 @@ CREATE TABLE `tbl_ai_chatbot_settings` (
   `seller_id` int(11) DEFAULT NULL COMMENT 'NULL for global settings, seller_id for seller-specific',
   `api_key_encrypted` text DEFAULT NULL COMMENT 'Encrypted OpenAI API key',
   `ai_model` varchar(50) NOT NULL DEFAULT 'gpt-3.5-turbo' COMMENT 'OpenAI model to use',
+  `ai_provider` varchar(20) DEFAULT 'openai' COMMENT 'AI provider: openai or gemini',
   `temperature` decimal(3,2) NOT NULL DEFAULT 0.70 COMMENT 'Response creativity (0.00 to 1.00)',
   `max_tokens` int(11) NOT NULL DEFAULT 500 COMMENT 'Maximum tokens per response',
   `system_prompt` text DEFAULT NULL COMMENT 'System instructions for AI behavior',
@@ -105,17 +106,17 @@ CREATE TABLE `tbl_ai_chatbot_settings` (
 -- Dumping data for table `tbl_ai_chatbot_settings`
 --
 
-INSERT INTO `tbl_ai_chatbot_settings` (`setting_id`, `seller_id`, `api_key_encrypted`, `ai_model`, `temperature`, `max_tokens`, `system_prompt`, `personality_tone`, `confidence_threshold`, `enabled`, `auto_escalate_keywords`, `prohibited_topics`, `monthly_cost_limit`, `current_month_cost`, `updated_at`, `created_at`) VALUES
-(1, NULL, 'OPENAI_API_KEY_REDACTED', 'gpt-3.5-turbo', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-24 06:52:54', '2026-01-23 14:59:18'),
-(2, 4, NULL, 'gpt-3.5-turbo', 0.70, 500, '', 'professional', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-24 06:10:29', '2026-01-24 04:19:38'),
-(3, NULL, 'OPENAI_API_KEY_REDACTED', 'gpt-3.5-turbo', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-24 06:52:54', '2026-01-24 04:21:07'),
-(4, NULL, 'OPENAI_API_KEY_REDACTED', 'gpt-3.5-turbo', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-24 06:52:54', '2026-01-24 04:21:24'),
-(5, NULL, 'OPENAI_API_KEY_REDACTED', 'gpt-3.5-turbo', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-24 06:52:54', '2026-01-24 04:21:28'),
-(6, NULL, 'OPENAI_API_KEY_REDACTED', 'gpt-3.5-turbo', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-24 06:52:54', '2026-01-24 04:21:37'),
-(9, NULL, 'OPENAI_API_KEY_REDACTED', 'gpt-3.5-turbo', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-24 06:52:54', '2026-01-24 04:22:59'),
-(10, NULL, 'OPENAI_API_KEY_REDACTED', 'gpt-3.5-turbo', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-24 06:52:54', '2026-01-24 04:23:10'),
-(11, NULL, 'OPENAI_API_KEY_REDACTED', 'gpt-3.5-turbo', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-24 06:52:54', '2026-01-24 04:23:42'),
-(12, NULL, 'OPENAI_API_KEY_REDACTED', 'gpt-3.5-turbo', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-24 06:52:54', '2026-01-24 04:25:03');
+INSERT INTO `tbl_ai_chatbot_settings` (`setting_id`, `seller_id`, `api_key_encrypted`, `ai_model`, `ai_provider`, `temperature`, `max_tokens`, `system_prompt`, `personality_tone`, `confidence_threshold`, `enabled`, `auto_escalate_keywords`, `prohibited_topics`, `monthly_cost_limit`, `current_month_cost`, `updated_at`, `created_at`) VALUES
+(1, NULL, 'AIzaSyB79_ysNz8aWgc4HrJTRzcHt-SzaTrbZYc', 'gemini-flash-latest', 'gemini', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-30 12:08:38', '2026-01-23 14:59:18'),
+(2, 4, NULL, 'gemini-flash-latest', 'gemini', 0.70, 500, '', 'professional', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-30 12:10:13', '2026-01-24 04:19:38'),
+(3, NULL, 'AIzaSyB79_ysNz8aWgc4HrJTRzcHt-SzaTrbZYc', 'gemini-flash-latest', 'gemini', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-30 12:08:38', '2026-01-24 04:21:07'),
+(4, NULL, 'AIzaSyB79_ysNz8aWgc4HrJTRzcHt-SzaTrbZYc', 'gemini-flash-latest', 'gemini', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-30 12:08:38', '2026-01-24 04:21:24'),
+(5, NULL, 'AIzaSyB79_ysNz8aWgc4HrJTRzcHt-SzaTrbZYc', 'gemini-flash-latest', 'gemini', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-30 12:08:38', '2026-01-24 04:21:28'),
+(6, NULL, 'AIzaSyB79_ysNz8aWgc4HrJTRzcHt-SzaTrbZYc', 'gemini-flash-latest', 'gemini', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-30 12:08:38', '2026-01-24 04:21:37'),
+(9, NULL, 'AIzaSyB79_ysNz8aWgc4HrJTRzcHt-SzaTrbZYc', 'gemini-flash-latest', 'gemini', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-30 12:08:38', '2026-01-24 04:22:59'),
+(10, NULL, 'AIzaSyB79_ysNz8aWgc4HrJTRzcHt-SzaTrbZYc', 'gemini-flash-latest', 'gemini', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-30 12:08:38', '2026-01-24 04:23:10'),
+(11, NULL, 'AIzaSyB79_ysNz8aWgc4HrJTRzcHt-SzaTrbZYc', 'gemini-flash-latest', 'gemini', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-30 12:08:38', '2026-01-24 04:23:42'),
+(12, NULL, 'AIzaSyB79_ysNz8aWgc4HrJTRzcHt-SzaTrbZYc', 'gemini-flash-latest', 'gemini', 0.70, 500, 'You are a helpful e-commerce customer service assistant. Be professional, friendly, and concise. Help customers with product inquiries, order tracking, and general questions. If you cannot answer a question with confidence, politely suggest that a human representative will assist them.', 'friendly', 0.70, 1, NULL, NULL, 100.00, 0.00, '2026-01-30 12:08:38', '2026-01-24 04:25:03');
 
 -- --------------------------------------------------------
 
@@ -377,7 +378,7 @@ CREATE TABLE `tbl_conversations` (
 --
 
 INSERT INTO `tbl_conversations` (`conversation_id`, `customer_id`, `seller_id`, `subject`, `order_reference`, `last_message_at`, `ai_enabled`, `status`, `created_at`) VALUES
-(1, 52, 4, NULL, NULL, '2026-01-24 11:44:17', 1, 'escalated', '2026-01-24 04:52:05'),
+(1, 52, 4, NULL, NULL, '2026-01-30 12:12:46', 1, 'escalated', '2026-01-24 04:52:05'),
 (2, 52, 4, 'Test conversation from debug page', NULL, '2026-01-24 05:07:52', 1, 'active', '2026-01-24 05:07:52'),
 (3, 52, 4, 'Test conversation from debug page', NULL, '2026-01-24 05:07:52', 1, 'active', '2026-01-24 05:07:52');
 
@@ -1337,7 +1338,18 @@ INSERT INTO `tbl_messages` (`message_id`, `conversation_id`, `sender_type`, `sen
 (133, 1, 'customer', 52, 'thanks', 0, NULL, 1, '2026-01-24 11:39:04', '2026-01-24 11:39:04'),
 (134, 1, 'ai_bot', NULL, 'You\'re welcome! Is there anything else I can help you with?', 0, 1.0000, 1, '2026-01-24 11:39:04', '2026-01-24 11:39:04'),
 (135, 1, 'customer', 52, 'hi', 0, NULL, 1, '2026-01-24 11:44:25', '2026-01-24 11:44:17'),
-(136, 1, 'ai_bot', NULL, 'Hello! How can I assist you today?', 0, 1.0000, 1, '2026-01-24 11:44:17', '2026-01-24 11:44:17');
+(136, 1, 'ai_bot', NULL, 'Hello! How can I assist you today?', 0, 1.0000, 1, '2026-01-24 11:44:17', '2026-01-24 11:44:17'),
+(137, 1, 'customer', 52, 'hi', 0, NULL, 1, '2026-01-30 08:17:03', '2026-01-30 08:17:01'),
+(138, 1, 'ai_bot', NULL, 'Hello! How can I assist you today?', 0, 1.0000, 1, '2026-01-30 08:17:01', '2026-01-30 08:17:01'),
+(139, 1, 'customer', 52, 'nice', 0, NULL, 1, '2026-01-30 08:17:10', '2026-01-30 08:17:07'),
+(140, 1, 'ai_bot', NULL, 'Glad I could help! ðŸ˜Š Is there anything else you\'d like to know?', 0, 1.0000, 1, '2026-01-30 08:17:08', '2026-01-30 08:17:08'),
+(141, 1, 'customer', 52, 'whats up', 0, NULL, 1, '2026-01-30 08:17:17', '2026-01-30 08:17:15'),
+(142, 1, 'seller', 4, 'Everything\'s great here! I\'m ready to assist you.Are you looking for sports equipment like our **MOLTEN Basketball (â‚±199)**, or perhaps some new apparel like our **Men\'s Fleece Jogger Pant (â‚±370)**? Let me know how I can help you shop!', 0, NULL, 1, '2026-01-30 12:10:58', '2026-01-30 12:10:50'),
+(143, 1, 'customer', 52, 'i want to refund your product', 0, NULL, 1, '2026-01-30 12:12:17', '2026-01-30 12:12:05'),
+(144, 1, 'ai_bot', NULL, 'Thanks for your product inquiry! ðŸ›ï¸\n\nFor detailed product information including specifications, sizes, and colors, please check the product page. Stock availability is shown there as well.\n\nIf you need specific details not listed on the product page, feel free to ask - I\'ll do my best to help!', 0, 1.0000, 1, '2026-01-30 12:12:05', '2026-01-30 12:12:05'),
+(145, 1, 'customer', 52, 'hey', 0, NULL, 1, '2026-01-30 12:12:17', '2026-01-30 12:12:14'),
+(146, 1, 'ai_bot', NULL, 'Hello! How can I assist you today?', 0, 1.0000, 1, '2026-01-30 12:12:14', '2026-01-30 12:12:14'),
+(147, 1, 'seller', 4, 'Hello! Thanks for reaching out again.I noticed you mentioned wanting to refund a product earlier. I can certainly help you start that process!To assist you with a refund or return, could you please provide me with your **Order Number** and the **Reason for the Return**?Once I have', 0, NULL, 1, '2026-01-30 12:12:48', '2026-01-30 12:12:46');
 
 --
 -- Triggers `tbl_messages`
@@ -1613,7 +1625,18 @@ INSERT INTO `tbl_notifications` (`notification_id`, `user_type`, `user_id`, `typ
 (202, 'admin', 1, 'new_user', 'New User Registration', 'New customer registered: rerere', 'customer.php', 72, 1, '2026-01-24 13:39:31'),
 (203, 'admin', 1, 'new_user', 'New User Registration', 'New customer registered: trrttr', 'customer.php', 73, 1, '2026-01-24 13:52:35'),
 (204, 'admin', 1, 'new_seller', 'New Seller Application', 'New seller application from: errere', 'seller-management.php', 14, 1, '2026-01-24 14:06:07'),
-(205, 'admin', 1, 'new_seller', 'New Seller Application', 'New seller application from: eyuuye', 'seller-management.php', 15, 1, '2026-01-24 14:18:14');
+(205, 'admin', 1, 'new_seller', 'New Seller Application', 'New seller application from: eyuuye', 'seller-management.php', 15, 1, '2026-01-24 14:18:14'),
+(206, 'customer', 52, 'new_message', 'New Message', 'You have a new message from AI Assistant', 'messages.php?conversation_id=1', 1, 1, '2026-01-30 08:17:01'),
+(207, 'seller', 4, 'new_message', 'New Message', 'You have a new message from Rex', 'messages.php?conversation_id=1', 1, 1, '2026-01-30 08:17:01'),
+(208, 'customer', 52, 'new_message', 'New Message', 'You have a new message from AI Assistant', 'messages.php?conversation_id=1', 1, 1, '2026-01-30 08:17:08'),
+(209, 'seller', 4, 'new_message', 'New Message', 'You have a new message from Rex', 'messages.php?conversation_id=1', 1, 1, '2026-01-30 08:17:08'),
+(210, 'seller', 4, 'new_message', 'New Message', 'You have a new message from Rex', 'messages.php?conversation_id=1', 1, 1, '2026-01-30 08:17:16'),
+(211, 'customer', 52, 'new_message', 'New Message', 'You have a new message from Alejandro ', 'messages.php?conversation_id=1', 1, 0, '2026-01-30 12:10:50'),
+(212, 'customer', 52, 'new_message', 'New Message', 'You have a new message from AI Assistant', 'messages.php?conversation_id=1', 1, 0, '2026-01-30 12:12:05'),
+(213, 'seller', 4, 'new_message', 'New Message', 'You have a new message from Rex', 'messages.php?conversation_id=1', 1, 0, '2026-01-30 12:12:05'),
+(214, 'customer', 52, 'new_message', 'New Message', 'You have a new message from AI Assistant', 'messages.php?conversation_id=1', 1, 0, '2026-01-30 12:12:14'),
+(215, 'seller', 4, 'new_message', 'New Message', 'You have a new message from Rex', 'messages.php?conversation_id=1', 1, 0, '2026-01-30 12:12:14'),
+(216, 'customer', 52, 'new_message', 'New Message', 'You have a new message from Alejandro ', 'messages.php?conversation_id=1', 1, 0, '2026-01-30 12:12:46');
 
 -- --------------------------------------------------------
 
@@ -2310,7 +2333,7 @@ CREATE TABLE `tbl_quick_replies` (
 --
 
 INSERT INTO `tbl_quick_replies` (`reply_id`, `seller_id`, `category`, `trigger_keywords`, `reply_message`, `is_active`, `usage_count`, `created_at`, `updated_at`) VALUES
-(1, NULL, 'greeting', '[\"hello\", \"hi\", \"hey\", \"good morning\", \"good afternoon\"]', 'Hello! How can I assist you today?', 1, 29, '2026-01-23 14:59:18', '2026-01-24 11:44:17'),
+(1, NULL, 'greeting', '[\"hello\", \"hi\", \"hey\", \"good morning\", \"good afternoon\"]', 'Hello! How can I assist you today?', 1, 31, '2026-01-23 14:59:18', '2026-01-30 12:12:14'),
 (2, NULL, 'hours', '[\"hours\", \"open\", \"when\", \"business hours\"]', 'Our customer service is available 24/7. How may I help you?', 1, 1, '2026-01-23 14:59:18', '2026-01-24 05:44:27'),
 (3, NULL, 'thanks', '[\"thank you\", \"thanks\", \"appreciate\"]', 'You\'re welcome! Is there anything else I can help you with?', 1, 2, '2026-01-23 14:59:18', '2026-01-24 11:39:04'),
 (4, NULL, 'shipping', '[\"shipping\", \"ship\", \"delivery\", \"deliver\", \"how long\", \"when will\", \"arrive\", \"eta\"]', 'Thank you for asking about shipping! ðŸ“¦\n\nWe typically process orders within 1-2 business days. Standard shipping takes 3-7 business days, depending on your location.\n\nFor specific delivery times, please check your order confirmation email or visit your order history. Is there anything else I can help you with?', 1, 4, '2026-01-24 06:56:58', '2026-01-24 11:38:54'),
@@ -2320,11 +2343,11 @@ INSERT INTO `tbl_quick_replies` (`reply_id`, `seller_id`, `category`, `trigger_k
 (8, NULL, 'order_status', '[\"order status\", \"where is my order\", \"track\", \"tracking\", \"my order\", \"order update\"]', 'I\'d be happy to help you check your order! ðŸ“‹\n\nTo track your order:\n1. Log in to your account\n2. Go to \'My Orders\' or \'Order History\'\n3. Click on your order to see the latest status and tracking info\n\nIf you have the tracking number, you can also track directly on the courier\'s website. Need anything else?', 1, 1, '2026-01-24 06:56:58', '2026-01-24 11:37:21'),
 (9, NULL, 'payment', '[\"payment\", \"pay\", \"payment method\", \"credit card\", \"debit\", \"gcash\", \"paymongo\"]', 'Thanks for your payment question! ðŸ’³\n\nWe accept various payment methods including:\nâ€¢ Credit/Debit Cards\nâ€¢ GCash\nâ€¢ PayMongo\nâ€¢ Cash on Delivery (where available)\n\nAll payments are processed securely. Is there a specific payment method you\'d like to know more about?', 1, 3, '2026-01-24 06:56:58', '2026-01-24 11:34:42'),
 (10, NULL, 'payment_failed', '[\"payment failed\", \"payment declined\", \"cannot pay\", \"payment error\", \"transaction failed\"]', 'I\'m sorry you\'re having payment issues! ðŸ˜•\n\nHere are some things to try:\n1. Check that your card details are correct\n2. Ensure you have sufficient funds\n3. Try a different payment method\n4. Clear your browser cache\n\nIf the problem persists, please contact your bank or try our Cash on Delivery option. Would you like to speak with a human representative?', 1, 1, '2026-01-24 06:56:58', '2026-01-24 11:34:30'),
-(11, NULL, 'product_info', '[\"product\", \"item\", \"stock\", \"available\", \"size\", \"color\", \"specification\"]', 'Thanks for your product inquiry! ðŸ›ï¸\n\nFor detailed product information including specifications, sizes, and colors, please check the product page. Stock availability is shown there as well.\n\nIf you need specific details not listed on the product page, feel free to ask - I\'ll do my best to help!', 1, 0, '2026-01-24 06:56:58', '2026-01-24 06:56:58'),
+(11, NULL, 'product_info', '[\"product\", \"item\", \"stock\", \"available\", \"size\", \"color\", \"specification\"]', 'Thanks for your product inquiry! ðŸ›ï¸\n\nFor detailed product information including specifications, sizes, and colors, please check the product page. Stock availability is shown there as well.\n\nIf you need specific details not listed on the product page, feel free to ask - I\'ll do my best to help!', 1, 1, '2026-01-24 06:56:58', '2026-01-30 12:12:05'),
 (12, NULL, 'price', '[\"price\", \"cost\", \"how much\", \"discount\", \"sale\", \"promo\", \"coupon\"]', 'Great question about pricing! ðŸ’°\n\nPrices are listed on each product page. Look out for:\nâ€¢ Sale badges for discounted items\nâ€¢ Voucher codes at checkout\nâ€¢ Bundle deals for extra savings\n\nPrices may vary by seller. Is there a specific product you\'re interested in?', 1, 1, '2026-01-24 06:56:58', '2026-01-24 11:37:41'),
 (13, NULL, 'account', '[\"account\", \"login\", \"password\", \"sign up\", \"register\", \"forgot password\"]', 'I can help with account questions! ðŸ‘¤\n\nâ€¢ To create an account: Click \'Sign Up\' and fill in your details\nâ€¢ Forgot password: Click \'Forgot Password\' on the login page\nâ€¢ Account issues: Make sure you\'re using the correct email\n\nFor security reasons, password resets are sent to your registered email. Need more help?', 1, 1, '2026-01-24 06:56:58', '2026-01-24 11:36:04'),
 (14, NULL, 'contact_seller', '[\"contact\", \"speak to\", \"talk to\", \"human\", \"real person\", \"representative\", \"agent\"]', 'I understand you\'d like to speak with someone directly! ðŸ‘‹\n\nYou\'re in the right place - just type your question and our seller will respond as soon as possible. Most sellers respond within a few hours during business hours.\n\nIn the meantime, is there anything I can help you with?', 1, 2, '2026-01-24 06:56:58', '2026-01-24 11:36:26'),
-(15, NULL, 'positive', '[\"okay\", \"ok\", \"great\", \"perfect\", \"nice\", \"good\", \"awesome\", \"cool\"]', 'Glad I could help! ðŸ˜Š Is there anything else you\'d like to know?', 1, 1, '2026-01-24 06:56:58', '2026-01-24 11:37:31'),
+(15, NULL, 'positive', '[\"okay\", \"ok\", \"great\", \"perfect\", \"nice\", \"good\", \"awesome\", \"cool\"]', 'Glad I could help! ðŸ˜Š Is there anything else you\'d like to know?', 1, 2, '2026-01-24 06:56:58', '2026-01-30 08:17:08'),
 (16, NULL, 'bye', '[\"bye\", \"goodbye\", \"see you\", \"take care\", \"later\"]', 'Thank you for chatting with us! ðŸ‘‹ Have a great day! Feel free to message anytime if you need assistance.', 1, 1, '2026-01-24 06:56:58', '2026-01-24 11:36:15'),
 (17, NULL, 'help', '[\"help\", \"need help\", \"assist\", \"support\", \"problem\", \"issue\", \"question\"]', 'I\'m here to help! ðŸ™‹\n\nI can assist you with:\nâ€¢ Order status & tracking\nâ€¢ Shipping information\nâ€¢ Returns & refunds\nâ€¢ Product questions\nâ€¢ Payment issues\nâ€¢ Account help\n\nJust tell me what you need, or type your question!', 1, 1, '2026-01-24 06:56:58', '2026-01-24 11:37:07');
 
@@ -3777,7 +3800,7 @@ ALTER TABLE `tbl_marketing_costs`
 -- AUTO_INCREMENT for table `tbl_messages`
 --
 ALTER TABLE `tbl_messages`
-  MODIFY `message_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=137;
+  MODIFY `message_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=148;
 
 --
 -- AUTO_INCREMENT for table `tbl_mid_category`
@@ -3789,7 +3812,7 @@ ALTER TABLE `tbl_mid_category`
 -- AUTO_INCREMENT for table `tbl_notifications`
 --
 ALTER TABLE `tbl_notifications`
-  MODIFY `notification_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=206;
+  MODIFY `notification_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=217;
 
 --
 -- AUTO_INCREMENT for table `tbl_order`
@@ -4020,7 +4043,7 @@ ALTER TABLE `tbl_video`
 --
 DROP TABLE IF EXISTS `v_customer_analytics`;
 
-CREATE VIEW `v_customer_analytics` AS SELECT `c`.`cust_id` AS `cust_id`, `c`.`cust_name` AS `cust_name`, `c`.`cust_email` AS `cust_email`, `c`.`first_purchase_date` AS `first_purchase_date`, `c`.`last_purchase_date` AS `last_purchase_date`, `c`.`total_spent` AS `total_spent`, `c`.`order_count` AS `order_count`, to_days(curdate()) - to_days(`c`.`first_purchase_date`) AS `customer_age_days`, CASE WHEN `c`.`order_count` > 0 THEN `c`.`total_spent`/ `c`.`order_count` ELSE 0 END AS `avg_order_value`, CASE WHEN `c`.`first_purchase_date` is not null AND `c`.`last_purchase_date` is not null THEN (to_days(`c`.`last_purchase_date`) - to_days(`c`.`first_purchase_date`)) / greatest(`c`.`order_count` - 1,1) ELSE NULL END AS `avg_days_between_orders` FROM `tbl_customer` AS `c` WHERE `c`.`cust_status` = 1;
+CREATE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `v_customer_analytics`  AS SELECT `c`.`cust_id` AS `cust_id`, `c`.`cust_name` AS `cust_name`, `c`.`cust_email` AS `cust_email`, `c`.`first_purchase_date` AS `first_purchase_date`, `c`.`last_purchase_date` AS `last_purchase_date`, `c`.`total_spent` AS `total_spent`, `c`.`order_count` AS `order_count`, to_days(curdate()) - to_days(`c`.`first_purchase_date`) AS `customer_age_days`, CASE WHEN `c`.`order_count` > 0 THEN `c`.`total_spent`/ `c`.`order_count` ELSE 0 END AS `avg_order_value`, CASE WHEN `c`.`first_purchase_date` is not null AND `c`.`last_purchase_date` is not null THEN (to_days(`c`.`last_purchase_date`) - to_days(`c`.`first_purchase_date`)) / greatest(`c`.`order_count` - 1,1) ELSE NULL END AS `avg_days_between_orders` FROM `tbl_customer` AS `c` WHERE `c`.`cust_status` = 1 ;
 
 --
 -- Constraints for dumped tables
@@ -4128,35 +4151,6 @@ ALTER TABLE `tbl_shop`
 --
 ALTER TABLE `tbl_social_media_metrics`
   ADD CONSTRAINT `fk_social_media_seller` FOREIGN KEY (`seller_id`) REFERENCES `tbl_seller` (`seller_id`) ON DELETE CASCADE ON UPDATE CASCADE;
-
--- --------------------------------------------------------
-
---
--- Structure for view `v_customer_analytics`
---
-
-CREATE VIEW `v_customer_analytics` AS 
-SELECT 
-    `c`.`cust_id` AS `cust_id`, 
-    `c`.`cust_name` AS `cust_name`, 
-    `c`.`cust_email` AS `cust_email`, 
-    `c`.`first_purchase_date` AS `first_purchase_date`, 
-    `c`.`last_purchase_date` AS `last_purchase_date`, 
-    `c`.`total_spent` AS `total_spent`, 
-    `c`.`order_count` AS `order_count`, 
-    TO_DAYS(CURDATE()) - TO_DAYS(`c`.`first_purchase_date`) AS `customer_age_days`, 
-    CASE 
-        WHEN `c`.`order_count` > 0 THEN `c`.`total_spent` / `c`.`order_count` 
-        ELSE 0 
-    END AS `avg_order_value`, 
-    CASE 
-        WHEN `c`.`first_purchase_date` IS NOT NULL AND `c`.`last_purchase_date` IS NOT NULL 
-        THEN (TO_DAYS(`c`.`last_purchase_date`) - TO_DAYS(`c`.`first_purchase_date`)) / GREATEST(`c`.`order_count` - 1, 1) 
-        ELSE NULL 
-    END AS `avg_days_between_orders` 
-FROM `tbl_customer` AS `c` 
-WHERE `c`.`cust_status` = 1;
-
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
