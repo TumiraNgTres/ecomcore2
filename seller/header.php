@@ -327,7 +327,7 @@ if(!in_array($current_page, $allowed_pages) && isset($_SESSION['seller']['busine
                         </ul>
                     </li>
 
-                    <li class="treeview <?php if( ($cur_page == 'dashboard-analytics.php') || ($cur_page == 'dashboard-ai-insights.php') || ($cur_page == 'dashboard-automation.php') || ($cur_page == 'dashboard-api-integrations.php') || ($cur_page == 'dashboard-marketing-costs.php') || ($cur_page == 'dashboard-social-media.php') ) {echo 'active';} ?>">
+                    <li class="treeview <?php if( ($cur_page == 'dashboard-analytics.php') || ($cur_page == 'dashboard-ai-insights.php') || ($cur_page == 'dashboard-automation.php') || ($cur_page == 'dashboard-api-integrations.php') || ($cur_page == 'api-keys.php') || ($cur_page == 'dashboard-marketing-costs.php') || ($cur_page == 'dashboard-social-media.php') ) {echo 'active';} ?>">
                         <a href="#">
                             <i class="fa fa-line-chart"></i> <span>Analytics Dashboard</span>
                             <span class="pull-right-container">
@@ -346,6 +346,9 @@ if(!in_array($current_page, $allowed_pages) && isset($_SESSION['seller']['busine
                             </li>
                             <li <?php if($cur_page == 'dashboard-api-integrations.php') {echo 'class="active"';} ?>>
                                 <a href="dashboard-api-integrations.php"><i class="fa fa-circle-o"></i> API Integrations</a>
+                            </li>
+                            <li <?php if($cur_page == 'api-keys.php') {echo 'class="active"';} ?>>
+                                <a href="api-keys.php"><i class="fa fa-key"></i> API Keys</a>
                             </li>
                             <li <?php if($cur_page == 'dashboard-marketing-costs.php') {echo 'class="active"';} ?>>
                                 <a href="dashboard-marketing-costs.php"><i class="fa fa-circle-o"></i> Marketing Costs</a>

@@ -1,0 +1,47 @@
+# API v1 URL Routing
+# Enables clean RESTful URLs
+
+RewriteEngine On
+RewriteBase /api/v1/
+
+# Handle preflight OPTIONS request
+RewriteCond %{REQUEST_METHOD} OPTIONS
+RewriteRule ^(.*)$ $1 [R=200,L]
+
+# Route /products/* to products.php
+RewriteRule ^products/?$ products.php [L,QSA]
+RewriteRule ^products/([0-9]+)/?$ products.php/$1 [L,QSA]
+
+# Route /orders/* to orders.php
+RewriteRule ^orders/?$ orders.php [L,QSA]
+RewriteRule ^orders/([0-9]+)/?$ orders.php/$1 [L,QSA]
+
+# Route /inventory/* to inventory.php
+RewriteRule ^inventory/?$ inventory.php [L,QSA]
+RewriteRule ^inventory/([0-9]+)/?$ inventory.php/$1 [L,QSA]
+
+# Route /analytics/* to analytics.php (if exists)
+RewriteRule ^analytics/?$ analytics.php [L,QSA]
+RewriteRule ^analytics/(\w+)/?$ analytics.php/$1 [L,QSA]
+
+# Route /customers/* to customers.php
+RewriteRule ^customers/?$ customers.php [L,QSA]
+RewriteRule ^customers/([0-9]+)/?$ customers.php/$1 [L,QSA]
+
+# Security headers
+<IfModule mod_headers.c>
+    Header set Access-Control-Allow-Origin "*"
+    Header set Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
+    Header set Access-Control-Allow-Headers "Content-Type, Authorization"
+    Header set X-Content-Type-Options "nosniff"
+    Header set X-Frame-Options "DENY"
+</IfModule>
+
+# Prevent directory listing
+Options -Indexes
+
+# Deny access to sensitive files
+<FilesMatch "\.(sql|md|log)$">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
