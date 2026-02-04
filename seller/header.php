@@ -176,7 +176,7 @@ if(!in_array($current_page, $allowed_pages) && isset($_SESSION['seller']['busine
 		<header class="main-header">
 
 			<a href="index.php" class="logo">
-				<span class="logo-lg">ECommerceCore2</span>
+				<span class="logo-lg">Lumino Core2</span>
 			</a>
 
 			<nav class="navbar navbar-static-top">

@@ -48,7 +48,7 @@ foreach ($result as $row) {
 			<?php
             /* ===================== Pagination Code Starts ================== */
             $adjacents = 5;
-            $statement = $pdo->prepare("SELECT * FROM tbl_product WHERE p_is_active=? AND p_name LIKE ?");
+            $statement = $pdo->prepare("SELECT * FROM tbl_product WHERE p_is_active=? AND p_name LIKE ? AND (p_approval_status = 'approved' OR p_approval_status IS NULL)");
             $statement->execute(array(1,$search_text));
             $total_pages = $statement->rowCount();
 
@@ -61,7 +61,7 @@ foreach ($result as $row) {
                 $start = 0;
             
 
-            $statement = $pdo->prepare("SELECT * FROM tbl_product WHERE p_is_active=? AND p_name LIKE ? LIMIT $start, $limit");
+            $statement = $pdo->prepare("SELECT * FROM tbl_product WHERE p_is_active=? AND p_name LIKE ? AND (p_approval_status = 'approved' OR p_approval_status IS NULL) LIMIT $start, $limit");
             $statement->execute(array(1,$search_text));
             $result = $statement->fetchAll(PDO::FETCH_ASSOC);
            

@@ -81,7 +81,7 @@ $remainingTime = $twoFA->getRemainingTime();
 <head>
 	<meta charset="utf-8">
 	<meta http-equiv="X-UA-Compatible" content="IE=edge">
-	<title>ECommerceCore2 - Verify Login</title>
+	<title>Lumino Core2 - Verify Login</title>
 	<meta content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" name="viewport">
 	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css">
 	<link rel="stylesheet" href="css/font-awesome.min.css">

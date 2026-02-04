@@ -25,6 +25,7 @@
 								<th width="60">Quantity</th>
 								<th>Featured?</th>
 								<th>Active?</th>
+								<th>Approval</th>
 								<th>Category</th>
 								<th width="80">Action</th>
 							</tr>
@@ -44,6 +45,8 @@
 														t1.p_is_featured,
 														t1.p_is_active,
 														t1.ecat_id,
+														t1.p_approval_status,
+														t1.p_rejection_reason,
 
 														t2.ecat_id,
 														t2.ecat_name,
@@ -82,6 +85,21 @@
 									<td>
 										<?php if($row['p_is_active'] == 1) {echo '<span class="badge badge-success" style="background-color:green;">Yes</span>';} else {echo '<span class="badge badge-danger" style="background-color:red;">No</span>';} ?>
 									</td>
+									<td>
+										<?php 
+										$approval_status = $row['p_approval_status'] ?? 'approved';
+										if($approval_status == 'approved') {
+											echo '<span class="badge" style="background-color:#28a745;"><i class="fa fa-check"></i> Approved</span>';
+										} elseif($approval_status == 'pending') {
+											echo '<span class="badge" style="background-color:#ffc107;color:#000;"><i class="fa fa-clock-o"></i> Pending</span>';
+										} else {
+									echo '<span class="badge" style="background-color:#dc3545;"><i class="fa fa-times"></i> Rejected</span>';
+									if(!empty($row['p_rejection_reason'])) {
+										echo '<br><a href="#" class="btn btn-xs btn-warning" style="margin-top:3px;" data-toggle="modal" data-target="#rejectionModal'.$row['p_id'].'"><i class="fa fa-info-circle"></i> View Reason</a>';
+									}
+								}
+										?>
+									</td>
 									<td><?php echo $row['tcat_name']; ?><br><?php echo $row['mcat_name']; ?><br><?php echo $row['ecat_name']; ?></td>
 									<td>										
 										<a href="product-edit.php?id=<?php echo $row['p_id']; ?>" class="btn btn-primary btn-xs">Edit</a>
@@ -98,6 +116,39 @@
 		</div>
 	</div>
 </section>
+
+<!-- Rejection Reason Modals -->
+<?php
+// Re-fetch the products to generate modals for rejected ones
+$statement = $pdo->prepare("SELECT p_id, p_name, p_approval_status, p_rejection_reason FROM tbl_product WHERE seller_id = ? AND p_approval_status = 'rejected' AND p_rejection_reason IS NOT NULL");
+$statement->execute(array($seller_id));
+$rejectedProducts = $statement->fetchAll(PDO::FETCH_ASSOC);
+foreach ($rejectedProducts as $rejProduct):
+?>
+<div class="modal fade" id="rejectionModal<?php echo $rejProduct['p_id']; ?>" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal">&times;</button>
+                <h4 class="modal-title"><i class="fa fa-exclamation-circle text-danger"></i> Product Rejection Reason</h4>
+            </div>
+            <div class="modal-body">
+                <p><strong>Product:</strong> <?php echo htmlspecialchars($rejProduct['p_name']); ?></p>
+                <hr>
+                <div class="alert alert-danger">
+                    <strong><i class="fa fa-info-circle"></i> Reason for rejection:</strong>
+                    <p style="margin-top:10px;"><?php echo nl2br(htmlspecialchars($rejProduct['p_rejection_reason'])); ?></p>
+                </div>
+                <p class="text-muted"><small>Please edit your product to address these concerns and save it to resubmit for approval.</small></p>
+            </div>
+            <div class="modal-footer">
+                <a href="product-edit.php?id=<?php echo $rejProduct['p_id']; ?>" class="btn btn-primary"><i class="fa fa-edit"></i> Edit Product</a>
+                <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endforeach; ?>
 
 
 <div class="modal fade" id="confirm-delete" tabindex="-1" role="dialog" aria-labelledby="myModalLabel" aria-hidden="true">

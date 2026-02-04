@@ -28,6 +28,10 @@ RewriteRule ^analytics/(\w+)/?$ analytics.php/$1 [L,QSA]
 RewriteRule ^customers/?$ customers.php [L,QSA]
 RewriteRule ^customers/([0-9]+)/?$ customers.php/$1 [L,QSA]
 
+# Route /bridge/* to bridge.php (Core Integration)
+RewriteRule ^bridge/?$ bridge.php [L,QSA]
+RewriteRule ^bridge/(\w+)/?$ bridge.php/$1 [L,QSA]
+
 # Security headers
 <IfModule mod_headers.c>
     Header set Access-Control-Allow-Origin "*"

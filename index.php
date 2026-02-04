@@ -136,7 +136,7 @@ foreach ($result as $row)
                 <div class="product-carousel">
                     
                     <?php
-                    $statement = $pdo->prepare("SELECT * FROM tbl_product WHERE p_is_featured=? AND p_is_active=? LIMIT ".$total_featured_product_home);
+                    $statement = $pdo->prepare("SELECT * FROM tbl_product WHERE p_is_featured=? AND p_is_active=? AND (p_approval_status = 'approved' OR p_approval_status IS NULL) LIMIT ".$total_featured_product_home);
                     $statement->execute(array(1,1));
                     $result = $statement->fetchAll(PDO::FETCH_ASSOC);                            
                     foreach ($result as $row) {
@@ -265,7 +265,7 @@ foreach ($result as $row)
                 <div class="product-carousel">
 
                     <?php
-                    $statement = $pdo->prepare("SELECT * FROM tbl_product WHERE p_is_active=? ORDER BY p_id DESC LIMIT ".$total_latest_product_home);
+                    $statement = $pdo->prepare("SELECT * FROM tbl_product WHERE p_is_active=? AND (p_approval_status = 'approved' OR p_approval_status IS NULL) ORDER BY p_id DESC LIMIT ".$total_latest_product_home);
                     $statement->execute(array(1));
                     $result = $statement->fetchAll(PDO::FETCH_ASSOC);                            
                     foreach ($result as $row) {
@@ -396,7 +396,7 @@ foreach ($result as $row)
                 <div class="product-carousel">
 
                     <?php
-                    $statement = $pdo->prepare("SELECT * FROM tbl_product WHERE p_is_active=? ORDER BY p_total_view DESC LIMIT ".$total_popular_product_home);
+                    $statement = $pdo->prepare("SELECT * FROM tbl_product WHERE p_is_active=? AND (p_approval_status = 'approved' OR p_approval_status IS NULL) ORDER BY p_total_view DESC LIMIT ".$total_popular_product_home);
                     $statement->execute(array(1));
                     $result = $statement->fetchAll(PDO::FETCH_ASSOC);                            
                     foreach ($result as $row) {
@@ -508,6 +508,68 @@ foreach ($result as $row)
 </div>
 <?php endif; ?>
 
+<!-- Core 1 Products Section -->
+<?php
+// Load Core 1 synced products
+require_once(__DIR__ . '/inc/CoreBridgeConfig.php');
+require_once(__DIR__ . '/inc/CoreSyncManager.php');
+$core1Products = [];
+try {
+    $core1Products = CoreSyncManager::getSyncedProducts($pdo, 'core1');
+} catch (Exception $e) {
+    // Table might not exist yet
+}
+?>
+<?php if(count($core1Products) > 0): ?>
+<div class="product bg-gray pt_70 pb_70">
+    <div class="container">
+        <div class="row">
+            <div class="col-md-12">
+                <div class="headline">
+                    <h2>Products from Partner Store</h2>
+                    <h3>Explore products from our partner marketplace</h3>
+                </div>
+            </div>
+        </div>
+        <div class="row">
+            <div class="col-md-12">
+                <div class="product-carousel">
+                    <?php foreach ($core1Products as $product): ?>
+                    <div class="item">
+                        <div class="thumb">
+                            <div class="photo" style="background-image:url(<?php echo !empty($product['p_featured_photo']) ? 'assets/uploads/' . $product['p_featured_photo'] : 'assets/uploads/product-placeholder.jpg'; ?>);"></div>
+                            <div class="overlay"></div>
+                            <span class="badge" style="position:absolute;top:10px;left:10px;background:#28a745;color:#fff;padding:3px 8px;border-radius:3px;font-size:11px;">
+                                <i class="fa fa-link"></i> Partner Store
+                            </span>
+                        </div>
+                        <div class="text">
+                            <h3><a href="core1-product.php?id=<?php echo $product['source_id']; ?>"><?php echo htmlspecialchars($product['p_name']); ?></a></h3>
+                            <h4>
+                                ₱<?php echo number_format($product['p_current_price'], 2); ?> 
+                                <?php if($product['p_old_price'] > 0 && $product['p_old_price'] != $product['p_current_price']): ?>
+                                <del>₱<?php echo number_format($product['p_old_price'], 2); ?></del>
+                                <?php endif; ?>
+                            </h4>
+                            <div class="category-tag" style="font-size:12px;color:#666;">
+                                <i class="fa fa-tag"></i> <?php echo htmlspecialchars($product['category_name'] ?? 'General'); ?>
+                            </div>
+                            <?php if($product['p_qty'] <= 0): ?>
+                                <div class="out-of-stock">
+                                    <div class="inner">Out Of Stock</div>
+                                </div>
+                            <?php else: ?>
+                                <p><a href="core1-product.php?id=<?php echo $product['source_id']; ?>"><i class="fa fa-shopping-cart"></i> View Product</a></p>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 
 

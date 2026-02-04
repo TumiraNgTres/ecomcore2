@@ -220,7 +220,8 @@ $business_hours_array = json_decode($business_hours, true);
                                                        JOIN tbl_end_category t2 ON t1.ecat_id = t2.ecat_id
                                                        JOIN tbl_mid_category t3 ON t2.mcat_id = t3.mcat_id
                                                        JOIN tbl_top_category t4 ON t3.tcat_id = t4.tcat_id
-                                                       WHERE t1.seller_id = ? AND t1.p_is_active = 1
+                                                       WHERE t1.seller_id = ? AND t1.p_is_active = 1 
+                                                         AND (t1.p_approval_status = 'approved' OR t1.p_approval_status IS NULL)
                                                        ORDER BY t4.tcat_name");
                             $statement->execute(array($seller_id));
                             $categories = $statement->fetchAll(PDO::FETCH_ASSOC);
@@ -240,6 +241,7 @@ $business_hours_array = json_decode($business_hours, true);
                                                    JOIN tbl_mid_category t3 ON t2.mcat_id = t3.mcat_id
                                                    JOIN tbl_top_category t4 ON t3.tcat_id = t4.tcat_id
                                                    WHERE p.seller_id = ? AND p.p_is_active = 1
+                                                     AND (p.p_approval_status = 'approved' OR p.p_approval_status IS NULL)
                                                    ORDER BY p.p_id DESC");
                         $statement->execute(array($seller_id));
                         $products = $statement->fetchAll(PDO::FETCH_ASSOC);

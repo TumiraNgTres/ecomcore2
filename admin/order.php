@@ -1,4 +1,6 @@
 <?php require_once('header.php'); ?>
+<?php require_once(__DIR__ . '/../inc/CoreBridgeConfig.php'); ?>
+<?php require_once(__DIR__ . '/../inc/CoreSyncManager.php'); ?>
 
 <?php
 $error_message = '';
@@ -180,17 +182,119 @@ if($success_message != '') {
 }
 ?>
 
+<?php
+// Get filter from URL
+$filter = $_GET['filter'] ?? 'all';
+
+// Get synced orders from Core 1
+$core1Orders = [];
+try {
+    $core1Orders = CoreSyncManager::getSyncedOrders($pdo, 'core1');
+    $lastSync = CoreSyncManager::getLastSyncTime($pdo, 'orders', 'core1');
+} catch (Exception $e) {
+    $lastSync = null;
+}
+?>
+
 <section class="content-header">
 	<div class="content-header-left">
-		<h1>View Orders</h1>
+		<h1>View Orders <small>Unified View</small></h1>
 	</div>
+	<div class="content-header-right" style="float: right; margin-top: 5px;">
+        <button class="btn btn-success btn-sm" onclick="syncOrders()" id="syncBtn">
+            <i class="fa fa-refresh"></i> Sync from Core 1
+        </button>
+        <?php if ($lastSync): ?>
+            <small class="text-muted" id="lastSync">Last sync: <?php echo $lastSync; ?></small>
+        <?php endif; ?>
+    </div>
 </section>
 
 
 <section class="content">
 
-  <div class="row">
-    <div class="col-md-12">
+    <!-- Filter Tabs -->
+    <div class="row">
+        <div class="col-md-12">
+            <ul class="nav nav-tabs" style="margin-bottom: 15px;">
+                <li class="<?php echo $filter == 'all' ? 'active' : ''; ?>">
+                    <a href="?filter=all">
+                        <i class="fa fa-globe"></i> All Orders
+                    </a>
+                </li>
+                <li class="<?php echo $filter == 'core2' ? 'active' : ''; ?>">
+                    <a href="?filter=core2">
+                        <i class="fa fa-database"></i> Core 2 (Local)
+                    </a>
+                </li>
+                <li class="<?php echo $filter == 'core1' ? 'active' : ''; ?>">
+                    <a href="?filter=core1">
+                        <i class="fa fa-cloud"></i> Core 1 (Synced)
+                        <span class="badge"><?php echo count($core1Orders); ?></span>
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <?php if ($filter == 'all' || $filter == 'core1'): ?>
+    <!-- Core 1 Orders Section -->
+    <?php if (!empty($core1Orders)): ?>
+    <div class="row">
+        <div class="col-md-12">
+            <div class="box box-success">
+                <div class="box-header with-border">
+                    <h3 class="box-title"><i class="fa fa-cloud"></i> Core 1 Orders (Synced)</h3>
+                </div>
+                <div class="box-body table-responsive">
+                    <table class="table table-bordered table-hover table-striped">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Source</th>
+                                <th>Order ID</th>
+                                <th>Customer</th>
+                                <th>Amount</th>
+                                <th>Status</th>
+                                <th>Payment Method</th>
+                                <th>Date</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php $j = 0; foreach ($core1Orders as $c1order): $j++; ?>
+                            <tr class="info">
+                                <td><?php echo $j; ?></td>
+                                <td><span class="label label-success"><i class="fa fa-cloud"></i> Core 1</span></td>
+                                <td>#<?php echo $c1order['source_id']; ?></td>
+                                <td><?php echo htmlspecialchars($c1order['customer_name']); ?></td>
+                                <td>₱<?php echo number_format($c1order['paid_amount'], 2); ?></td>
+                                <td>
+                                    <?php 
+                                    $statusClass = 'default';
+                                    switch($c1order['order_status']) {
+                                        case 'pending': $statusClass = 'warning'; break;
+                                        case 'processing': $statusClass = 'info'; break;
+                                        case 'shipped': $statusClass = 'primary'; break;
+                                        case 'delivered': $statusClass = 'success'; break;
+                                        case 'cancelled': $statusClass = 'danger'; break;
+                                    }
+                                    ?>
+                                    <span class="label label-<?php echo $statusClass; ?>"><?php echo ucfirst($c1order['order_status']); ?></span>
+                                </td>
+                                <td><?php echo htmlspecialchars($c1order['payment_method']); ?></td>
+                                <td><?php echo $c1order['order_date']; ?></td>
+                            </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+    <?php endif; ?>
+    <?php endif; ?>
+
+    <?php if ($filter == 'all' || $filter == 'core2'): ?>
 
 
       <div class="box box-info">
@@ -417,6 +521,33 @@ if($success_message != '') {
   
 
 </section>
+<?php endif; ?>
+
+<script>
+function syncOrders() {
+    const btn = document.getElementById('syncBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Syncing...';
+    
+    fetch('sync-ajax.php?action=sync&type=orders')
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert('Sync complete! ' + (data.data.synced || 0) + ' orders synced.');
+                location.reload();
+            } else {
+                alert('Sync failed: ' + (data.error || 'Unknown error'));
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa fa-refresh"></i> Sync from Core 1';
+            }
+        })
+        .catch(error => {
+            alert('Sync error: ' + error.message);
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa fa-refresh"></i> Sync from Core 1';
+        });
+}
+</script>
 
 
 <div class="modal fade" id="confirm-delete" tabindex="-1" role="dialog" aria-labelledby="myModalLabel" aria-hidden="true">

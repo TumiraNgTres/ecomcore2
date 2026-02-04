@@ -17,20 +17,20 @@ header("Permissions-Policy: geolocation=(), camera=(), microphone=()");
 $dbhost = 'localhost';
 
 // Database Name
-$dbname = 'ecommerceweb';
-// $dbname = 'core2_ecommerce';
+// $dbname = 'ecommerceweb';
+$dbname = 'core2_ecommerce';
 
 // Database Username
-$dbuser = 'root';
-// $dbuser = 'core2_corelum1';
+// $dbuser = 'root';
+$dbuser = 'core2_corelum1';
 
 // Database Password
-$dbpass = '';
-// $dbpass = '@@sB!cj4rBGoAghI';
+// $dbpass = '';
+$dbpass = '@@sB!cj4rBGoAghI';
 
 // Defining base url
-define("BASE_URL", "http://localhost/ecomcore2/");
-// Or your actual domain: "https://core2.lumino-ph.com/"
+define("BASE_URL", "https://core2.lumino-ph.com/");
+// Or your actual domain: "http://localhost/ecomcore2/"
 
 // Getting Admin url
 define("ADMIN_URL", BASE_URL . "admin" . "/");
@@ -61,7 +61,7 @@ define('SMTP_PORT', 587);
 // valid values: 'tls', 'ssl', or '' (empty string for no encryption)
 define('SMTP_SECURE', 'tls');
 define('MAIL_FROM', 'yabaigaming@gmail.com');
-define('MAIL_FROM_NAME', 'ECommerceCore2');
+define('MAIL_FROM_NAME', 'Lumino Core2');
 
 try {
 	$pdo = new PDO("mysql:host={$dbhost};dbname={$dbname};charset=utf8mb4", $dbuser, $dbpass);

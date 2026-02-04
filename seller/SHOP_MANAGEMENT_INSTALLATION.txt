@@ -1,6 +1,6 @@
 ================================================================================
 SHOP MANAGEMENT FEATURE - INSTALLATION GUIDE
-ECommerceCore2 Seller Panel
+Lumino Core2 Seller Panel
 ================================================================================
 
 QUICK INSTALLATION
@@ -342,7 +342,7 @@ VERSION INFORMATION
 Version: 1.0
 Release Date: 2024
 Feature: Shop Management
-System: ECommerceCore2 Seller Panel
+System: Lumino Core2 Seller Panel
 Status: Production Ready
 
 ================================================================================

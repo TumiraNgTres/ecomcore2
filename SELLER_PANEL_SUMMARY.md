@@ -337,4 +337,4 @@ The seller panel is **100% complete** and ready for production use. All features
 **Version:** 1.0  
 **Created:** 2024  
 **Status:** ✅ Production Ready  
-**System:** ECommerceCore2
+**System:** Lumino Core2

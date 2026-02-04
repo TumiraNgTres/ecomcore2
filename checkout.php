@@ -41,6 +41,7 @@ if(!isset($_SESSION['cart_p_id'])) {
                             <th><?php echo '#' ?></th>
                             <th><?php echo LANG_VALUE_8; ?></th>
                             <th><?php echo LANG_VALUE_47; ?></th>
+                            <th>Source</th>
                             <th><?php echo LANG_VALUE_157; ?></th>
                             <th><?php echo LANG_VALUE_158; ?></th>
                             <th><?php echo LANG_VALUE_159; ?></th>
@@ -112,6 +113,17 @@ if(!isset($_SESSION['cart_p_id'])) {
                             $i++;
                             $arr_cart_p_featured_photo[$i] = $value;
                         }
+
+                        // Handle source_core if exists
+                        $arr_cart_source_core = [];
+                        if(isset($_SESSION['cart_source_core'])) {
+                            $i=0;
+                            foreach($_SESSION['cart_source_core'] as $key => $value) 
+                            {
+                                $i++;
+                                $arr_cart_source_core[$i] = $value;
+                            }
+                        }
                         ?>
                         <?php for($i=1;$i<=count($arr_cart_p_id);$i++): ?>
                         <tr>
@@ -119,7 +131,16 @@ if(!isset($_SESSION['cart_p_id'])) {
                             <td>
                                 <img src="assets/uploads/<?php echo $arr_cart_p_featured_photo[$i]; ?>" alt="">
                             </td>
-                            <td><?php echo $arr_cart_p_name[$i]; ?></td>
+                            <td><?php echo htmlspecialchars($arr_cart_p_name[$i]); ?></td>
+                            <td>
+                                <?php 
+                                $item_source = isset($arr_cart_source_core[$i]) ? $arr_cart_source_core[$i] : 'core2';
+                                if($item_source == 'core1'): ?>
+                                    <span class="label label-success"><i class="fa fa-link"></i> Partner</span>
+                                <?php else: ?>
+                                    <span class="label label-primary">Local</span>
+                                <?php endif; ?>
+                            </td>
                             <td><?php echo $arr_cart_size_name[$i]; ?></td>
                             <td><?php echo $arr_cart_color_name[$i]; ?></td>
                             <td>P<?php echo $arr_cart_p_current_price[$i]; ?></td>
@@ -134,8 +155,8 @@ if(!isset($_SESSION['cart_p_id'])) {
                         </tr>
                         <?php endfor; ?>           
                         <tr>
-                            <th colspan="7" class="total-text"><?php echo LANG_VALUE_81; ?></th>
-                            <th class="total-amount">P<?php echo $table_total_price; ?></th>
+                            <th colspan="8" class="total-text"><?php echo LANG_VALUE_81; ?></th>
+                            <th class="total-amount">P<?php echo number_format($table_total_price, 2); ?></th>
                         </tr>
                         <?php
                         $statement = $pdo->prepare("SELECT * FROM tbl_shipping_cost WHERE country_id=?");
@@ -156,11 +177,11 @@ if(!isset($_SESSION['cart_p_id'])) {
                         }                        
                         ?>
                         <tr>
-                            <td colspan="7" class="total-text"><?php echo LANG_VALUE_84; ?></td>
-                            <td class="total-amount">P<?php echo $shipping_cost; ?></td>
+                            <td colspan="8" class="total-text"><?php echo LANG_VALUE_84; ?></td>
+                            <td class="total-amount">P<?php echo number_format($shipping_cost, 2); ?></td>
                         </tr>
                         <tr>
-                            <th colspan="7" class="total-text"><?php echo LANG_VALUE_82; ?></th>
+                            <th colspan="8" class="total-text"><?php echo LANG_VALUE_82; ?></th>
                             <th class="total-amount">
                                 <?php
                                 $final_total = $table_total_price+$shipping_cost;

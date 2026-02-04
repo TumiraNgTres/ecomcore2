@@ -112,42 +112,45 @@ if(isset($_POST['form1']) && isset($_SESSION['seller']['business_info_complete']
 		$seller_id = $_SESSION['seller']['seller_id'];
 
 		//Saving data into the main table tbl_product
+		// Set p_approval_status to 'pending' for seller-submitted products
 		$statement = $pdo->prepare("INSERT INTO tbl_product(
-										p_name,
-										p_barcode,
-										p_old_price,
-										p_current_price,
-										p_qty,
-										p_featured_photo,
-										p_description,
-										p_short_description,
-										p_feature,
-										p_condition,
-										p_return_policy,
-										p_total_view,
-										p_is_featured,
-										p_is_active,
-										ecat_id,
-										seller_id
-									) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+											p_name,
+											p_barcode,
+											p_old_price,
+											p_current_price,
+											p_qty,
+											p_featured_photo,
+											p_description,
+											p_short_description,
+											p_feature,
+											p_condition,
+											p_return_policy,
+											p_total_view,
+											p_is_featured,
+											p_is_active,
+											ecat_id,
+											seller_id,
+											p_approval_status
+										) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
 		$statement->execute(array(
-										$_POST['p_name'],
-										$_POST['p_barcode'],
-										$_POST['p_old_price'],
-										$_POST['p_current_price'],
-										$_POST['p_qty'],
-										$final_name,
-										$_POST['p_description'],
-										$_POST['p_short_description'],
-										$_POST['p_feature'],
-										$_POST['p_condition'],
-										$_POST['p_return_policy'],
-										0,
-										$_POST['p_is_featured'],
-										$_POST['p_is_active'],
-										$_POST['ecat_id'],
-										$seller_id
-									));
+											$_POST['p_name'],
+											$_POST['p_barcode'],
+											$_POST['p_old_price'],
+											$_POST['p_current_price'],
+											$_POST['p_qty'],
+											$final_name,
+											$_POST['p_description'],
+											$_POST['p_short_description'],
+											$_POST['p_feature'],
+											$_POST['p_condition'],
+											$_POST['p_return_policy'],
+											0,
+											$_POST['p_is_featured'],
+											$_POST['p_is_active'],
+											$_POST['ecat_id'],
+											$seller_id,
+											'pending'
+										));
 
 		
 
@@ -165,7 +168,7 @@ if(isset($_POST['form1']) && isset($_SESSION['seller']['business_info_complete']
 			}
 		}
 	
-    	$success_message = 'Product is added successfully.';
+    	$success_message = 'Product is added successfully and is now <strong>pending admin approval</strong>. You will be notified once it is reviewed.';
     }
 }
 ?>
@@ -329,33 +332,91 @@ if(isset($_POST['form1']) && isset($_SESSION['seller']['business_info_complete']
 			                    <input type="button" id="btnAddNew" value="Add Item" style="margin-top: 5px;margin-bottom:10px;border:0;color: #fff;font-size: 14px;border-radius:3px;" class="btn btn-warning btn-xs">
 			                </div>
 						</div>
+						<!-- AI Generate All Button -->
+						<div class="form-group">
+							<label for="" class="col-sm-3 control-label"></label>
+							<div class="col-sm-8">
+								<div class="ai-generate-section" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 15px; border-radius: 8px; margin-bottom: 15px;">
+									<div style="display: flex; align-items: center; justify-content: space-between;">
+										<div>
+											<h4 style="color: #fff; margin: 0 0 5px 0;"><i class="fa fa-magic"></i> AI Content Generator</h4>
+											<p style="color: rgba(255,255,255,0.8); margin: 0; font-size: 12px;">Generate all product content with AI based on the product name</p>
+										</div>
+										<button type="button" class="btn btn-default" id="btnGenerateAll" onclick="generateAllContent()">
+											<i class="fa fa-bolt"></i> Generate All
+										</button>
+									</div>
+								</div>
+							</div>
+						</div>
+
 						<div class="form-group">
 							<label for="" class="col-sm-3 control-label">Description</label>
 							<div class="col-sm-8">
+								<div style="margin-bottom: 8px;">
+									<button type="button" class="btn btn-info btn-sm ai-generate-btn" onclick="generateContent('description', 'editor1')">
+										<i class="fa fa-magic"></i> Generate with AI
+									</button>
+									<span class="ai-loading" id="loading_description" style="display: none; margin-left: 10px;">
+										<i class="fa fa-spinner fa-spin"></i> Generating...
+									</span>
+								</div>
 								<textarea name="p_description" class="form-control" cols="30" rows="10" id="editor1"></textarea>
 							</div>
 						</div>
 						<div class="form-group">
 							<label for="" class="col-sm-3 control-label">Short Description</label>
 							<div class="col-sm-8">
+								<div style="margin-bottom: 8px;">
+									<button type="button" class="btn btn-info btn-sm ai-generate-btn" onclick="generateContent('short_description', 'editor2')">
+										<i class="fa fa-magic"></i> Generate with AI
+									</button>
+									<span class="ai-loading" id="loading_short_description" style="display: none; margin-left: 10px;">
+										<i class="fa fa-spinner fa-spin"></i> Generating...
+									</span>
+								</div>
 								<textarea name="p_short_description" class="form-control" cols="30" rows="10" id="editor2"></textarea>
 							</div>
 						</div>
 						<div class="form-group">
 							<label for="" class="col-sm-3 control-label">Features</label>
 							<div class="col-sm-8">
+								<div style="margin-bottom: 8px;">
+									<button type="button" class="btn btn-info btn-sm ai-generate-btn" onclick="generateContent('features', 'editor3')">
+										<i class="fa fa-magic"></i> Generate with AI
+									</button>
+									<span class="ai-loading" id="loading_features" style="display: none; margin-left: 10px;">
+										<i class="fa fa-spinner fa-spin"></i> Generating...
+									</span>
+								</div>
 								<textarea name="p_feature" class="form-control" cols="30" rows="10" id="editor3"></textarea>
 							</div>
 						</div>
 						<div class="form-group">
 							<label for="" class="col-sm-3 control-label">Conditions</label>
 							<div class="col-sm-8">
+								<div style="margin-bottom: 8px;">
+									<button type="button" class="btn btn-info btn-sm ai-generate-btn" onclick="generateContent('conditions', 'editor4')">
+										<i class="fa fa-magic"></i> Generate with AI
+									</button>
+									<span class="ai-loading" id="loading_conditions" style="display: none; margin-left: 10px;">
+										<i class="fa fa-spinner fa-spin"></i> Generating...
+									</span>
+								</div>
 								<textarea name="p_condition" class="form-control" cols="30" rows="10" id="editor4"></textarea>
 							</div>
 						</div>
 						<div class="form-group">
 							<label for="" class="col-sm-3 control-label">Return Policy</label>
 							<div class="col-sm-8">
+								<div style="margin-bottom: 8px;">
+									<button type="button" class="btn btn-info btn-sm ai-generate-btn" onclick="generateContent('return_policy', 'editor5')">
+										<i class="fa fa-magic"></i> Generate with AI
+									</button>
+									<span class="ai-loading" id="loading_return_policy" style="display: none; margin-left: 10px;">
+										<i class="fa fa-spinner fa-spin"></i> Generating...
+									</span>
+								</div>
 								<textarea name="p_return_policy" class="form-control" cols="30" rows="10" id="editor5"></textarea>
 							</div>
 						</div>
@@ -394,6 +455,200 @@ if(isset($_POST['form1']) && isset($_SESSION['seller']['business_info_complete']
 
 </section>
 
+<!-- AI Content Generation JavaScript -->
+<script>
+function getProductName() {
+    return $('input[name="p_name"]').val().trim();
+}
+
+function getCategoryName() {
+    var selectedCategory = $('.end-cat option:selected').text();
+    if (selectedCategory && selectedCategory !== 'Select End Level Category') {
+        return selectedCategory;
+    }
+    return '';
+}
+
+function generateContent(fieldType, editorId) {
+    var productName = getProductName();
+    if (!productName) {
+        alert('Please enter a product name first');
+        $('input[name="p_name"]').focus();
+        return;
+    }
+    
+    var $loading = $('#loading_' + fieldType);
+    var $btn = $loading.parent().find('.ai-generate-btn');
+    
+    // Show loading state
+    $loading.show();
+    $btn.prop('disabled', true);
+    
+    $.ajax({
+        url: 'ai-generate-product-content.php',
+        type: 'POST',
+        dataType: 'json',
+        data: {
+            product_name: productName,
+            category_name: getCategoryName(),
+            field_type: fieldType
+        },
+        success: function(response) {
+            console.log('AI Response:', response);
+            if (response.success) {
+                setEditorContent(editorId, response.content);
+            } else {
+                alert('Error: ' + (response.error || 'Failed to generate content'));
+            }
+        },
+        error: function(xhr, status, error) {
+            console.error('AJAX Error:', error);
+            console.error('Response:', xhr.responseText);
+            alert('Failed to generate content. Please try again.');
+        },
+        complete: function() {
+            $loading.hide();
+            $btn.prop('disabled', false);
+        }
+    });
+}
+
+function generateAllContent() {
+    var productName = getProductName();
+    if (!productName) {
+        alert('Please enter a product name first');
+        $('input[name="p_name"]').focus();
+        return;
+    }
+    
+    var $btn = $('#btnGenerateAll');
+    var originalHtml = $btn.html();
+    
+    // Show loading state
+    $btn.html('<i class="fa fa-spinner fa-spin"></i> Generating All...');
+    $btn.prop('disabled', true);
+    
+    // Show all loading indicators
+    $('.ai-loading').show();
+    $('.ai-generate-btn').prop('disabled', true);
+    
+    $.ajax({
+        url: 'ai-generate-product-content.php',
+        type: 'POST',
+        dataType: 'json',
+        data: {
+            product_name: productName,
+            category_name: getCategoryName(),
+            field_type: 'all'
+        },
+        success: function(response) {
+            console.log('AI Response (all):', response);
+            if (response.success) {
+                // Parse the sections from the response
+                var content = response.content;
+                var sections = parseAllContent(content);
+                
+                console.log('Parsed sections:', sections);
+                
+                // Set content to each editor
+                setEditorContent('editor1', sections.description);
+                setEditorContent('editor2', sections.short_description);
+                setEditorContent('editor3', sections.features);
+                setEditorContent('editor4', sections.conditions);
+                setEditorContent('editor5', sections.return_policy);
+            } else {
+                alert('Error: ' + (response.error || 'Failed to generate content'));
+            }
+        },
+        error: function(xhr, status, error) {
+            console.error('AJAX Error:', error);
+            console.error('Response:', xhr.responseText);
+            alert('Failed to generate content. Please try again.');
+        },
+        complete: function() {
+            $btn.html(originalHtml);
+            $btn.prop('disabled', false);
+            $('.ai-loading').hide();
+            $('.ai-generate-btn').prop('disabled', false);
+        }
+    });
+}
+
+function parseAllContent(content) {
+    var sections = {
+        description: '',
+        short_description: '',
+        features: '',
+        conditions: '',
+        return_policy: ''
+    };
+    
+    // Split by section markers
+    var descMatch = content.match(/===DESCRIPTION===\s*([\s\S]*?)(?====|$)/);
+    var shortMatch = content.match(/===SHORT_DESCRIPTION===\s*([\s\S]*?)(?====|$)/);
+    var featMatch = content.match(/===FEATURES===\s*([\s\S]*?)(?====|$)/);
+    var condMatch = content.match(/===CONDITIONS===\s*([\s\S]*?)(?====|$)/);
+    var retMatch = content.match(/===RETURN_POLICY===\s*([\s\S]*?)(?====|$)/);
+    
+    if (descMatch) sections.description = descMatch[1].trim();
+    if (shortMatch) sections.short_description = shortMatch[1].trim();
+    if (featMatch) sections.features = featMatch[1].trim();
+    if (condMatch) sections.conditions = condMatch[1].trim();
+    if (retMatch) sections.return_policy = retMatch[1].trim();
+    
+    return sections;
+}
+
+function setEditorContent(editorId, content) {
+    if (!content) return;
+    
+    console.log('Setting content for', editorId, ':', content.substring(0, 100) + '...');
+    
+    // Use Summernote API (not CKEditor)
+    var $editor = $('#' + editorId);
+    if ($editor.length && $editor.summernote) {
+        try {
+            $editor.summernote('code', content);
+            console.log('Content set successfully via Summernote');
+        } catch (e) {
+            console.error('Summernote error:', e);
+            // Fallback to textarea
+            $editor.val(content);
+        }
+    } else {
+        // Fallback to plain textarea
+        $editor.val(content);
+    }
+}
+</script>
+
+<style>
+.ai-generate-btn {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    border: none;
+    color: #fff;
+    transition: all 0.3s ease;
+}
+.ai-generate-btn:hover {
+    background: linear-gradient(135deg, #5a71d6 0%, #6a4191 100%);
+    color: #fff;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+}
+.ai-generate-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+.ai-loading {
+    color: #667eea;
+    font-weight: 500;
+}
+.ai-generate-section {
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+}
+</style>
+
 
 
 <?php require_once('footer.php'); ?>
+

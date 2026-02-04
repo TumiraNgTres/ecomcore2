@@ -3,6 +3,10 @@
 // Include 2FA class
 require_once('admin/inc/TwoFactorAuth.php');
 $twoFA = new TwoFactorAuth($pdo);
+
+// Include Core Bridge for cross-core login
+require_once(__DIR__ . '/inc/CoreBridgeConfig.php');
+require_once(__DIR__ . '/inc/CoreBridgeClient.php');
 ?>
 <!-- fetching row banner login -->
 <?php
@@ -38,9 +42,51 @@ if(isset($_POST['form1'])) {
             $row_password = $row['cust_password'];
         }
 
+        $login_success = false;
+        $is_core1_user = false;
+        
         if($total==0) {
-            $error_message .= LANG_VALUE_133.'<br>';
+            // Local user not found - try Core 1 authentication
+            try {
+                $bridgeClient = new CoreBridgeClient('core1');
+                $authResponse = $bridgeClient->verifyAuth($cust_email, $cust_password);
+                
+                if ($authResponse && isset($authResponse['success']) && $authResponse['success']) {
+                    $data = $authResponse['data'] ?? $authResponse;
+                    if (isset($data['verified']) && $data['verified'] === true && isset($data['user'])) {
+                        // Core 1 login successful - create session
+                        $core1User = $data['user'];
+                        $login_success = true;
+                        $is_core1_user = true;
+                        
+                        // Create local session with Core 1 user data
+                        session_regenerate_id(true);
+                        $_SESSION['customer'] = [
+                            'cust_id' => 'C1_' . $core1User['id'],  // Prefix to identify Core 1 user
+                            'cust_name' => $core1User['name'],
+                            'cust_email' => $core1User['email'],
+                            'source_core' => 'core1',
+                            'cust_status' => 1,
+                            // Set default billing/shipping fields to prevent checkout errors
+                            'cust_b_name' => '', 'cust_b_cname' => '', 'cust_b_phone' => '',
+                            'cust_b_country' => '', 'cust_b_address' => '', 'cust_b_city' => '',
+                            'cust_b_state' => '', 'cust_b_zip' => '',
+                            'cust_s_name' => '', 'cust_s_cname' => '', 'cust_s_phone' => '',
+                            'cust_s_country' => '', 'cust_s_address' => '', 'cust_s_city' => '',
+                            'cust_s_state' => '', 'cust_s_zip' => ''
+                        ];
+                    }
+                }
+            } catch (Exception $e) {
+                // Core 1 auth failed - continue with local error
+                error_log("Core 1 auth failed: " . $e->getMessage());
+            }
+            
+            if (!$login_success) {
+                $error_message .= LANG_VALUE_133.'<br>';
+            }
         } else {
+            // Local user found - verify password
             // Support both legacy MD5 and new bcrypt passwords during migration
             $password_valid = false;
             if(password_get_info($row_password)['algo'] !== null) {
@@ -63,40 +109,49 @@ if(isset($_POST['form1'])) {
                 if($cust_status == 0) {
                     $error_message .= LANG_VALUE_148.'<br>';
                 } else {
-                    // Password verified, check if 2FA is enabled
-                    if (TwoFactorAuth::isEnabled()) {
-                        // Generate OTP
-                        $code = $twoFA->generateCode();
-                        
-                        // Store user data temporarily with OTP
-                        $userData = $row;
-                        $twoFA->storeOTP($code, $userData, 'customer');
-                        
-                        // Send OTP via email
-                        $userName = $row['cust_name'] ?? 'Customer';
-                        $emailResult = $twoFA->sendOTPEmail($cust_email, $code, $userName);
-                        
-                        if ($emailResult['success']) {
-                            // Redirect to OTP verification page
-                            header("location: " . BASE_URL . "otp-verify.php");
-                            exit;
-                        } else {
-                            // Email failed, fall back to direct login
-                            error_log("2FA Email failed for customer, allowing direct login: " . $emailResult['message']);
-                            session_regenerate_id(true);
-                            $_SESSION['customer'] = $row;
-                            header("location: " . BASE_URL . "dashboard.php");
-                            exit;
-                        }
-                    } else {
-                        // 2FA disabled, proceed with normal login
-                        session_regenerate_id(true);
-                        $_SESSION['customer'] = $row;
-                        header("location: " . BASE_URL . "dashboard.php");
-                        exit;
-                    }
+                    $login_success = true;
                 }
             }
+        }
+        
+        // Handle successful login (both local and Core 1)
+        if ($login_success && !$is_core1_user) {
+            // Password verified, check if 2FA is enabled
+            if (TwoFactorAuth::isEnabled()) {
+                // Generate OTP
+                $code = $twoFA->generateCode();
+                
+                // Store user data temporarily with OTP
+                $userData = $row;
+                $twoFA->storeOTP($code, $userData, 'customer');
+                
+                // Send OTP via email
+                $userName = $row['cust_name'] ?? 'Customer';
+                $emailResult = $twoFA->sendOTPEmail($cust_email, $code, $userName);
+                
+                if ($emailResult['success']) {
+                    // Redirect to OTP verification page
+                    header("location: " . BASE_URL . "otp-verify.php");
+                    exit;
+                } else {
+                    // Email failed, fall back to direct login
+                    error_log("2FA Email failed for customer, allowing direct login: " . $emailResult['message']);
+                    session_regenerate_id(true);
+                    $_SESSION['customer'] = $row;
+                    header("location: " . BASE_URL . "dashboard.php");
+                    exit;
+                }
+            } else {
+                // 2FA disabled, proceed with normal login
+                session_regenerate_id(true);
+                $_SESSION['customer'] = $row;
+                header("location: " . BASE_URL . "dashboard.php");
+                exit;
+            }
+        } elseif ($login_success && $is_core1_user) {
+            // Core 1 user - redirect to dashboard with notice to complete profile
+            header("location: " . BASE_URL . "dashboard.php");
+            exit;
         }
     }
 }

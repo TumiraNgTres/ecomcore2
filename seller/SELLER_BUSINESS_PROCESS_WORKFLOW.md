@@ -2,7 +2,7 @@
 
 ## Overview
 
-This document provides a comprehensive explanation of the seller business process workflow in the ECommerceCore2 platform, covering all stages from registration to order fulfillment, including AI-powered features and security mechanisms.
+This document provides a comprehensive explanation of the seller business process workflow in the Lumino Core2 platform, covering all stages from registration to order fulfillment, including AI-powered features and security mechanisms.
 
 ---
 
@@ -1446,7 +1446,7 @@ seller/
 
 ## Summary
 
-The ECommerceCore2 seller platform provides a comprehensive, secure, and AI-enhanced e-commerce management system. From registration through order fulfillment, every step is designed to:
+The Lumino Core2 seller platform provides a comprehensive, secure, and AI-enhanced e-commerce management system. From registration through order fulfillment, every step is designed to:
 
 - ✅ Ensure security and compliance
 - ✅ Streamline operations with automation

@@ -104,7 +104,7 @@ if(isset($_POST['form1'])) {
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>ECommerceCore2 Seller - Login</title>
+    <title>Lumino Core2 Seller - Login</title>
     <meta content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" name="viewport">
     
     <link rel="stylesheet" href="../admin/css/bootstrap.min.css">
@@ -133,7 +133,7 @@ if(isset($_POST['form1'])) {
 <body class="hold-transition login-page" style="background: #ecf0f5;">
     <div class="login-box">
         <div class="login-logo">
-            <span><b>ECommerceCore2 Seller</b> - Login</span>
+            <span><b>Lumino Core2 Seller</b> - Login</span>
         </div>
         
         <div class="login-box-body">

@@ -19,6 +19,17 @@ if(!isset($_REQUEST['id'])) {
         header('location: index.php');
         exit;
     }
+    
+    // Check if product is approved (NULL status means legacy product, also allowed)
+    $product_data = $result[0];
+    $approval_status = isset($product_data['p_approval_status']) ? $product_data['p_approval_status'] : null;
+    
+    // Only allow viewing if approved OR if status is NULL (legacy/Core 1 products)
+    if ($approval_status !== null && $approval_status !== 'approved') {
+        // Product is pending or rejected, redirect to home
+        header('location: index.php');
+        exit;
+    }
 }
 
 foreach($result as $row) {

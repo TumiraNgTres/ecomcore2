@@ -1,7 +1,7 @@
-# Seller Panel for ECommerceCore2
+# Seller Panel for Lumino Core2
 
 ## Overview
-This is a comprehensive seller panel for the ECommerceCore2 e-commerce platform. It allows sellers to manage their products, orders, and interact with customers.
+This is a comprehensive seller panel for the Lumino Core2 e-commerce platform. It allows sellers to manage their products, orders, and interact with customers.
 
 ## Features
 
@@ -190,4 +190,4 @@ For issues or questions, contact the system administrator.
 Version 1.0 - Initial Release
 
 ## License
-Proprietary - Part of ECommerceCore2 system
+Proprietary - Part of Lumino Core2 system

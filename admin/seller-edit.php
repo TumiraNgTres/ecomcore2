@@ -40,6 +40,19 @@ foreach($result as $row) {
 </section>
 
 <?php
+// Handle BIR verification success message
+if(isset($_GET['success']) && $_GET['success'] == 'bir_verified') {
+    $success_message = 'BIR Certificate of Registration has been verified successfully. A confirmation email has been sent to the seller.';
+}
+if(isset($_GET['success']) && $_GET['success'] == 'bir_verified_no_email') {
+    $success_message = 'BIR Certificate of Registration has been verified successfully. <strong>Note:</strong> Email notification could not be sent. Please inform the seller manually if needed.';
+}
+
+// Handle error messages
+if(isset($_GET['error']) && $_GET['error'] == 'no_bir_document') {
+    $error_message = 'Cannot verify BIR - No BIR Certificate of Registration document uploaded.';
+}
+
 if($error_message != '') {
     echo "<div class='alert alert-danger' style='margin-bottom:0;'>".$error_message."</div>";
 }
@@ -251,6 +264,9 @@ if($success_message != '') {
 												<span class="label label-success">Verified</span>
 											<?php else: ?>
 												<span class="label label-warning">Pending Verification</span>
+												<a href="seller-verify-bir.php?id=<?php echo $_REQUEST['id']; ?>" class="btn btn-xs btn-primary" onclick="return confirm('Verify this BIR Certificate of Registration?')" style="margin-left: 5px;">
+													<i class="fa fa-check-circle"></i> Verify BIR
+												</a>
 											<?php endif; ?>
 										<?php else: echo 'N/A'; endif; ?>
 									</td>

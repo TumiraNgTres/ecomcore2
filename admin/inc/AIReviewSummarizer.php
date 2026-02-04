@@ -135,7 +135,7 @@ Respond in JSON format:
                 ['role' => 'user', 'content' => "Here are the reviews:\n\n" . $reviewText]
             ],
             'temperature' => 0.3,
-            'max_tokens' => 300
+            'max_tokens' => 1000
         ];
         
         $ch = curl_init($this->apiEndpoint);
@@ -199,7 +199,7 @@ Respond in JSON format:
             ],
             'generationConfig' => [
                 'temperature' => 0.3,
-                'maxOutputTokens' => 300
+                'maxOutputTokens' => 1000
             ]
         ];
         

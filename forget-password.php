@@ -79,7 +79,7 @@ if(isset($_POST['form1'])) {
             
             // Recipients
             $fromAddress = defined('MAIL_FROM') ? MAIL_FROM : 'noreply@yoursite.com';
-            $fromName = defined('MAIL_FROM_NAME') ? MAIL_FROM_NAME : 'ECommerceCore2';
+            $fromName = defined('MAIL_FROM_NAME') ? MAIL_FROM_NAME : 'Lumino Core2';
             $mail->setFrom($fromAddress, $fromName);
             $mail->addAddress($_POST['cust_email']);
             

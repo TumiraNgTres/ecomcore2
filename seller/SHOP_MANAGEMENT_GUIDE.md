@@ -301,4 +301,4 @@ If you need help with shop management:
 
 **Last Updated**: 2024  
 **Feature**: Shop Management  
-**System**: ECommerceCore2 Seller Panel
+**System**: Lumino Core2 Seller Panel

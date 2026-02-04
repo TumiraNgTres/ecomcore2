@@ -9,6 +9,14 @@ if(isset($_GET['success']) && $_GET['success'] == 'unarchived') {
     $success_message = 'Seller unarchived successfully.';
 }
 
+if(isset($_GET['success']) && $_GET['success'] == 'approved') {
+    $success_message = 'Seller account has been approved successfully. An email notification has been sent to the seller.';
+}
+
+if(isset($_GET['success']) && $_GET['success'] == 'suspended') {
+    $success_message = 'Seller account has been suspended successfully.';
+}
+
 if(isset($_GET['error']) && $_GET['error'] == 'archive_failed') {
     $error_message = 'Failed to archive seller. Please try again or contact support.';
 }

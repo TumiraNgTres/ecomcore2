@@ -121,17 +121,17 @@ if(isset($_POST['form1'])) {
             
             // Recipients
             $fromAddress = defined('MAIL_FROM') ? MAIL_FROM : 'noreply@yoursite.com';
-            $fromName = defined('MAIL_FROM_NAME') ? MAIL_FROM_NAME : 'ECommerceCore2';
+            $fromName = defined('MAIL_FROM_NAME') ? MAIL_FROM_NAME : 'Lumino Core2';
             $mail->setFrom($fromAddress, $fromName);
             $mail->addAddress($seller_email);
             
             // Content
             $mail->isHTML(true);
-            $mail->Subject = 'Verify Your Seller Account - ECommerceCore2';
+            $mail->Subject = 'Verify Your Seller Account - Lumino Core2';
             $mail->Body = '
                 <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
                     <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center;">
-                        <h1 style="margin: 0;">Welcome to ECommerceCore2!</h1>
+                        <h1 style="margin: 0;">Welcome to Lumino Core2!</h1>
                     </div>
                     <div style="padding: 30px; background: #f9f9f9;">
                         <p>Hello <strong>' . htmlspecialchars($seller_name) . '</strong>,</p>
@@ -170,7 +170,7 @@ if(isset($_POST['form1'])) {
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>ECommerceCore2 Seller - Register</title>
+    <title>Lumino Core2 Seller - Register</title>
     <meta content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" name="viewport">
     
     <link rel="stylesheet" href="../admin/css/bootstrap.min.css">
@@ -225,7 +225,7 @@ if(isset($_POST['form1'])) {
 <body class="hold-transition register-page" style="background: #ecf0f5;">
     <div class="register-box">
         <div class="register-logo">
-            <span><b>ECommerceCore2 </b>Seller Registration</span>
+            <span><b>Lumino Core2 </b>Seller Registration</span>
         </div>
         
         <div class="register-box-body">

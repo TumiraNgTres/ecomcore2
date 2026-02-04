@@ -1,6 +1,6 @@
 ================================================================================
 SELLER PANEL - INSTALLATION GUIDE
-ECommerceCore2 System
+Lumino Core2 System
 ================================================================================
 
 QUICK START GUIDE
@@ -197,7 +197,7 @@ VERSION INFORMATION
 
 Version: 1.0
 Release Date: 2024
-System: ECommerceCore2
+System: Lumino Core2
 Component: Seller Panel
 
 ================================================================================

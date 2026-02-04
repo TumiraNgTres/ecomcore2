@@ -64,6 +64,16 @@ foreach($_SESSION['cart_p_featured_photo'] as $key => $value) {
     $arr_cart_p_featured_photo[$i] = $value;
 }
 
+// Handle source_core if it exists
+$arr_cart_source_core = [];
+if(isset($_SESSION['cart_source_core'])) {
+    $i=0;
+    foreach($_SESSION['cart_source_core'] as $key => $value) {
+        $i++;
+        $arr_cart_source_core[$i] = $value;
+    }
+}
+
 unset($_SESSION['cart_p_id']);
 unset($_SESSION['cart_size_id']);
 unset($_SESSION['cart_size_name']);
@@ -73,6 +83,7 @@ unset($_SESSION['cart_p_qty']);
 unset($_SESSION['cart_p_current_price']);
 unset($_SESSION['cart_p_name']);
 unset($_SESSION['cart_p_featured_photo']);
+unset($_SESSION['cart_source_core']);
 
 $k=1;
 for($i=1;$i<=count($arr_cart_p_id);$i++) {
@@ -88,6 +99,9 @@ for($i=1;$i<=count($arr_cart_p_id);$i++) {
         $_SESSION['cart_p_current_price'][$k] = $arr_cart_p_current_price[$i];
         $_SESSION['cart_p_name'][$k] = $arr_cart_p_name[$i];
         $_SESSION['cart_p_featured_photo'][$k] = $arr_cart_p_featured_photo[$i];
+        if(isset($arr_cart_source_core[$i])) {
+            $_SESSION['cart_source_core'][$k] = $arr_cart_source_core[$i];
+        }
         $k++;
     }
 }

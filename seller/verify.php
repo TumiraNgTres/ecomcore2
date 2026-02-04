@@ -43,7 +43,7 @@ if (isset($_GET['email']) && isset($_GET['token'])) {
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>ECommerceCore2 Seller - Email Verification</title>
+    <title>Lumino Core2 Seller - Email Verification</title>
     <meta content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" name="viewport">
     
     <link rel="stylesheet" href="../admin/css/bootstrap.min.css">
@@ -92,7 +92,7 @@ if (isset($_GET['email']) && isset($_GET['token'])) {
 <body class="hold-transition login-page" style="background: #ecf0f5;">
     <div class="verify-box">
         <div class="verify-logo">
-            <span><b>ECommerceCore2</b> Seller</span>
+            <span><b>Lumino Core2</b> Seller</span>
         </div>
         
         <div class="verify-box-body">

@@ -166,7 +166,7 @@ class TwoFactorAuth {
             
             // Recipients
             $fromAddress = defined('MAIL_FROM') ? MAIL_FROM : 'noreply@yoursite.com';
-            $fromName = defined('MAIL_FROM_NAME') ? MAIL_FROM_NAME : 'ECommerceCore2';
+            $fromName = defined('MAIL_FROM_NAME') ? MAIL_FROM_NAME : 'Lumino Core2';
             $mail->setFrom($fromAddress, $fromName);
             $mail->addAddress($email);
             
@@ -237,7 +237,7 @@ class TwoFactorAuth {
                     </div>
                 </div>
                 <div class="footer">
-                    <p>This is an automated message from ECommerceCore2. Please do not reply.</p>
+                    <p>This is an automated message from Lumino Core2. Please do not reply.</p>
                 </div>
             </div>
         </body>

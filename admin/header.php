@@ -52,7 +52,7 @@ if(!isset($_SESSION['user'])) {
 		<header class="main-header">
 
 			<a href="index.php" class="logo">
-				<span class="logo-lg">ECommerceCore2</span>
+				<span class="logo-lg">Lumino Core2</span>
 			</a>
 
 			<nav class="navbar navbar-static-top">
@@ -265,6 +265,12 @@ if(!isset($_SESSION['user'])) {
 			            <i class="fa fa-hand-o-right"></i> <span>Subscriber</span>
 			          </a>
 			        </li>
+
+                    <li class="treeview <?php if( ($cur_page == 'core-integration.php') ) {echo 'active';} ?>">
+                        <a href="core-integration.php">
+                            <i class="fa fa-link"></i> <span>Core Integration</span>
+                        </a>
+                    </li>
 
       			</ul>
     		</section>

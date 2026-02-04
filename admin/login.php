@@ -98,7 +98,7 @@ if(isset($_POST['form1'])) {
 <head>
 	<meta charset="utf-8">
 	<meta http-equiv="X-UA-Compatible" content="IE=edge">
-	<title>ECommerceCore2 - Admin Login</title>
+	<title>Lumino Core2 - Admin Login</title>
 
 	<meta content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" name="viewport">
 
@@ -119,7 +119,7 @@ if(isset($_POST['form1'])) {
 
 <div class="login-box">
 	<div class="login-logo">
-		<b>ECommerceCore2 - Admin Panel</b>
+		<b>Lumino Core2 - Admin Panel</b>
 	</div>
   	<div class="login-box-body">
     	<p class="login-box-msg">Log in to access the admin</p>

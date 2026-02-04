@@ -105,7 +105,9 @@ if(isset($_POST['form1'])) {
         							p_return_policy=?,
         							p_is_featured=?,
         							p_is_active=?,
-        							ecat_id=?
+        							ecat_id=?,
+        							p_approval_status='pending',
+        							p_rejection_reason=NULL
 
         							WHERE p_id=? AND seller_id=?");
         	$statement->execute(array(
@@ -149,7 +151,9 @@ if(isset($_POST['form1'])) {
         							p_return_policy=?,
         							p_is_featured=?,
         							p_is_active=?,
-        							ecat_id=?
+        							ecat_id=?,
+        							p_approval_status='pending',
+        							p_rejection_reason=NULL
 
         							WHERE p_id=? AND seller_id=?");
         	$statement->execute(array(
@@ -201,7 +205,7 @@ if(isset($_POST['form1'])) {
         	$statement->execute(array($_REQUEST['id']));
 		}
 	
-    	$success_message = 'Product is updated successfully.';
+    	$success_message = 'Product is updated successfully and is now <strong>pending admin approval</strong>.';
     }
 }
 ?>

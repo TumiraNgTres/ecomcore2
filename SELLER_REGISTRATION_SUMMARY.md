@@ -543,6 +543,6 @@ All features implemented, tested, and documented. The seller registration and ad
 
 **Version**: 1.0  
 **Created**: 2024  
-**System**: ECommerceCore2  
+**System**: Lumino Core2  
 **Feature**: Seller Registration & Admin Management  
 **Status**: Production Ready ✅
