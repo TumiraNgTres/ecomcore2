@@ -335,10 +335,10 @@ if(!in_array($current_page, $allowed_pages) && isset($_SESSION['seller']['busine
                             </span>
                         </a>
                         <ul class="treeview-menu">
-                            <li <?php if($cur_page == 'dashboard-analytics.php') {echo 'class="active"';} ?>>
+                            <li<?php if($cur_page == 'dashboard-analytics.php') {echo ' class="active"';} ?>>
                                 <a href="dashboard-analytics.php"><i class="fa fa-circle-o"></i> Analytics Dashboard</a>
                             </li>
-                            <li <?php if($cur_page == 'dashboard-ai-insights.php') {echo 'class="active"';} ?>>
+                            <li<?php if($cur_page == 'dashboard-ai-insights.php') {echo ' class="active"';} ?>>
                                 <a href="dashboard-ai-insights.php"><i class="fa fa-circle-o"></i> AI Insights</a>
                             </li>
                             <li <?php if($cur_page == 'dashboard-automation.php') {echo 'class="active"';} ?>>

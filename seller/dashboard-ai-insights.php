@@ -1,12 +1,19 @@
-<?php require_once('header.php'); ?>
-<?php require_once('inc/analytics-functions.php'); ?>
-
 <?php
-$seller_id = $_SESSION['seller']['seller_id'];
-$action = isset($_GET['action']) ? $_GET['action'] : 'view';
+// Start session and include necessary files ONLY for AJAX response
+ob_start();
+session_start();
+if (!isset($_SESSION['seller'])) {
+    echo '<p class="text-center text-muted">Session expired. Please refresh the page.</p>';
+    exit;
+}
 
-// If AJAX request for recent insights
+// Check if this is an AJAX request for recent insights
+$action = isset($_GET['action']) ? $_GET['action'] : 'view';
 if ($action == 'get_recent' && isset($_GET['limit'])) {
+    // Include only what we need for the AJAX response
+    include("inc/config.php");
+    
+    $seller_id = $_SESSION['seller']['seller_id'];
     $limit = intval($_GET['limit']);
     $statement = $pdo->prepare("
         SELECT * FROM tbl_ai_insights 
@@ -42,6 +49,12 @@ if ($action == 'get_recent' && isset($_GET['limit'])) {
     }
     exit;
 }
+
+// If not an AJAX request, load the full page
+require_once('header.php');
+require_once('inc/analytics-functions.php');
+
+$seller_id = $_SESSION['seller']['seller_id'];
 
 // Generate AI insights (with CSRF protection)
 if (isset($_POST['generate_insights'])) {
