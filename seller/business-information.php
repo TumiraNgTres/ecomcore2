@@ -16,6 +16,10 @@ $statement = $pdo->prepare("SELECT * FROM tbl_seller WHERE seller_id = ?");
 $statement->execute(array($sellerId));
 $seller = $statement->fetch(PDO::FETCH_ASSOC);
 
+// Check if seller was rejected
+$is_rejected = ($seller['seller_status'] == 2);
+$rejection_reason = isset($seller['seller_rejection_reason']) ? $seller['seller_rejection_reason'] : '';
+
 // Process "Submit Later" - Skip business info for now
 if(isset($_POST['form_submit_later'])) {
     // Set session flag to indicate they chose to submit later
@@ -137,6 +141,9 @@ if(isset($_POST['form_submit'])) {
             bir_certificate_registration = ?,
             submit_sworn_declaration = ?,
             business_info_complete = 1,
+            seller_status = CASE WHEN seller_status = 2 THEN 0 ELSE seller_status END,
+            seller_rejection_reason = NULL,
+            seller_rejected_at = NULL,
             updated_at = NOW()
             WHERE seller_id = ?
         ");
@@ -169,12 +176,20 @@ if(isset($_POST['form_submit'])) {
         // Update session
         $_SESSION['seller']['business_info_complete'] = 1;
         
+        // If seller was rejected, update session and show resubmission message
+        if($is_rejected) {
+            $_SESSION['seller']['seller_status'] = 0; // Reset to pending
+            $_SESSION['seller']['seller_rejection_reason'] = null;
+            $_SESSION['seller']['seller_rejected_at'] = null;
+            $success_message = 'Your business information has been resubmitted successfully! Your application is now pending admin review. You will receive an email notification once approved.';
+        } else {
+            $success_message = 'Business information saved successfully! You can now add products.';
+        }
+        
         // Clear the skipped flag since they've now completed it
         if(isset($_SESSION['business_info_skipped'])) {
             unset($_SESSION['business_info_skipped']);
         }
-        
-        $success_message = 'Business information saved successfully! You can now add products.';
         
         // Refresh seller data
         $statement = $pdo->prepare("SELECT * FROM tbl_seller WHERE seller_id = ?");
@@ -213,6 +228,18 @@ if(isset($_POST['form_submit'])) {
                 <h4><i class="icon fa fa-exclamation-triangle"></i> Action Required</h4>
                 <p>Please complete your business information to unlock product management features.</p>
                 <p><strong>Note:</strong> You can click "Submit Later" if you need more time, but you won't be able to add products until this is completed.</p>
+            </div>
+            <?php endif; ?>
+            
+            <?php if($is_rejected && $rejection_reason): ?>
+            <div class="callout callout-danger">
+                <h4><i class="icon fa fa-times-circle"></i> Your Application Was Rejected</h4>
+                <p><strong>Rejection Reason:</strong></p>
+                <div style="background: #f8d7da; padding: 15px; border-radius: 5px; margin: 10px 0;">
+                    <?php echo nl2br(htmlspecialchars($rejection_reason)); ?>
+                </div>
+                <p><strong>Please update your business information below to address the issues and resubmit for review.</strong></p>
+                <p class="text-muted"><small>Once you submit the updated information, your status will be changed to "Pending" and our team will review your application again.</small></p>
             </div>
             <?php endif; ?>
 

@@ -81,13 +81,14 @@ if($current_tab === 'return_refund') {
     $total_pages = (int)$count_stmt->fetch(PDO::FETCH_ASSOC)['total'];
 
     $statement = $pdo->prepare("SELECT rrc.*, tp.payment_date, tp.payment_id as master_payment_id, tp.payment_status, tp.shipping_status, tp.delivery_status,
-            tor.product_name, tor.size, tor.color, tor.quantity, tor.unit_price,
-            tpr.p_featured_photo, ts.seller_name
+            tor.product_name, tor.size, tor.color, tor.quantity, tor.unit_price, tor.product_id,
+            tpr.p_featured_photo, ts.seller_name, sh.shop_name, sh.shop_slug
         FROM tbl_return_refund_cancel rrc
         JOIN tbl_payment tp ON rrc.payment_id = tp.payment_id
         LEFT JOIN tbl_order tor ON rrc.payment_id = tor.payment_id AND rrc.product_id = tor.product_id
         LEFT JOIN tbl_product tpr ON tor.product_id = tpr.p_id
         LEFT JOIN tbl_seller ts ON rrc.seller_id = ts.seller_id
+        LEFT JOIN tbl_shop sh ON rrc.seller_id = sh.seller_id
         WHERE tp.customer_email = ?
         ORDER BY rrc.created_at DESC
         LIMIT $start, $limit");
@@ -109,10 +110,11 @@ if($current_tab === 'return_refund') {
     if(!empty($payment_ids)) {
         $placeholders = implode(',', array_fill(0, count($payment_ids), '?'));
         $order_stmt = $pdo->prepare("SELECT tor.*, tpr.p_id as product_ref_id, tpr.p_featured_photo, tpr.seller_id, tpr.p_qty AS product_stock,
-                ts.seller_name, ts.seller_email
+                ts.seller_name, ts.seller_email, sh.shop_name, sh.shop_slug
             FROM tbl_order tor
             LEFT JOIN tbl_product tpr ON tor.product_id = tpr.p_id
             LEFT JOIN tbl_seller ts ON tpr.seller_id = ts.seller_id
+            LEFT JOIN tbl_shop sh ON tpr.seller_id = sh.seller_id
             WHERE tor.payment_id IN ($placeholders)
             ORDER BY tor.id ASC");
         $order_stmt->execute($payment_ids);
@@ -125,11 +127,27 @@ if($current_tab === 'return_refund') {
                 $order_groups[$pid] = array();
             }
             if(!isset($order_groups[$pid][$sellerKey])) {
+                // Get shop rating
+                $shopRating = 0;
+                $ratingCount = 0;
+                if($item['seller_id']) {
+                    $ratingStmt = $pdo->prepare("SELECT AVG(rating) as avg_rating, COUNT(*) as count FROM tbl_seller_reviews WHERE seller_id = ? AND status = 'active'");
+                    $ratingStmt->execute([$item['seller_id']]);
+                    $ratingData = $ratingStmt->fetch(PDO::FETCH_ASSOC);
+                    if($ratingData) {
+                        $shopRating = round($ratingData['avg_rating'], 1);
+                        $ratingCount = $ratingData['count'];
+                    }
+                }
                 $order_groups[$pid][$sellerKey] = array(
                     'seller_id' => $item['seller_id'],
                     'seller_key' => $sellerKey,
                     'seller_name' => $item['seller_name'] ? $item['seller_name'] : 'Platform Store',
+                    'shop_name' => $item['shop_name'] ? $item['shop_name'] : 'Platform Store',
+                    'shop_slug' => $item['shop_slug'],
                     'seller_email' => $item['seller_email'],
+                    'shop_rating' => $shopRating,
+                    'rating_count' => $ratingCount,
                     'items' => array()
                 );
             }
@@ -438,9 +456,11 @@ if(isset($_SESSION['order_flash_error'])) {
                                         </div>
                                     </div>
                                     <div class="return-request-body">
-                                        <img src="<?php echo get_cart_photo($request['p_featured_photo']); ?>" alt="<?php echo htmlspecialchars($request['product_name']); ?>">
+                                        <a href="product.php?id=<?php echo $request['product_id']; ?>" style="text-decoration: none;">
+                                            <img src="<?php echo get_cart_photo($request['p_featured_photo']); ?>" alt="<?php echo htmlspecialchars($request['product_name']); ?>" style="cursor: pointer;">
+                                        </a>
                                         <div>
-                                            <p><strong><?php echo htmlspecialchars($request['product_name']); ?></strong></p>
+                                            <p><a href="product.php?id=<?php echo $request['product_id']; ?>" style="color: #333; text-decoration: none;"><strong><?php echo htmlspecialchars($request['product_name']); ?></strong></a></p>
                                             <p class="text-muted-small">
                                                 Size: <?php echo $request['size'] ? htmlspecialchars($request['size']) : 'N/A'; ?> |
                                                 Color: <?php echo $request['color'] ? htmlspecialchars($request['color']) : 'N/A'; ?> |
@@ -449,7 +469,7 @@ if(isset($_SESSION['order_flash_error'])) {
                                             <p>Product Price: <strong>P<?php echo number_format($unitPrice, 2); ?></strong></p>
                                             <p>Total Refund: <strong>P<?php echo number_format($totalRefund, 2); ?></strong></p>
                                             <p class="text-muted-small">
-                                                Seller: <?php echo $request['seller_name'] ? htmlspecialchars($request['seller_name']) : 'Platform Store'; ?>
+                                                <i class="fa fa-store"></i> Shop: <?php echo $request['shop_name'] ? htmlspecialchars($request['shop_name']) : 'Platform Store'; ?>
                                             </p>
                                             <p class="text-muted-small">
                                                 Reason: <?php echo nl2br(htmlspecialchars($request['request_reason'])); ?>
@@ -499,6 +519,22 @@ if(isset($_SESSION['order_flash_error'])) {
                                             <strong>Total: P<?php echo number_format($order['paid_amount'], 2); ?></strong>
                                         </div>
                                     </div>
+
+                                    <!-- Delivery Address Section -->
+                                    <?php if(!empty($order['customer_address']) || !empty($order['customer_city'])): ?>
+                                    <div class="delivery-address-section" style="background: #fff8e1; padding: 12px 15px; border-radius: 6px; margin: 10px 0; border-left: 4px solid #f57224;">
+                                        <h5 style="margin: 0 0 8px 0; font-size: 13px; color: #333;"><i class="fa fa-map-marker" style="color:#f57224;"></i> Delivery Address</h5>
+                                        <p style="margin: 0; font-size: 13px; color: #555;">
+                                            <strong><?php echo htmlspecialchars($order['customer_name']); ?></strong><br>
+                                            <?php echo htmlspecialchars($order['customer_phone'] ?? ''); ?><br>
+                                            <?php echo htmlspecialchars($order['customer_address'] ?? ''); ?>
+                                            <?php if(!empty($order['customer_city'])): ?>, <?php echo htmlspecialchars($order['customer_city']); ?><?php endif; ?>
+                                            <?php if(!empty($order['customer_state'])): ?>, <?php echo htmlspecialchars($order['customer_state']); ?><?php endif; ?>
+                                            <?php if(!empty($order['customer_country'])): ?>, <?php echo htmlspecialchars($order['customer_country']); ?><?php endif; ?>
+                                            <?php if(!empty($order['customer_zip'])): ?> <?php echo htmlspecialchars($order['customer_zip']); ?><?php endif; ?>
+                                        </p>
+                                    </div>
+                                    <?php endif; ?>
 
                                     <?php 
                                     // Shipping tracking info section
@@ -584,16 +620,37 @@ if(isset($_SESSION['order_flash_error'])) {
                                             $hasReturnRequest = isset($cancellation_map[$returnKey]);
                                         ?>
                                             <div class="seller-block">
-                                                <div class="seller-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
-                                                    <div><strong><?php echo htmlspecialchars($group['seller_name']); ?></strong></div>
-                                                    <div class="text-muted-small">Seller ID: <?php echo $group['seller_id'] ? $group['seller_id'] : 'N/A'; ?></div>
+                                                <div class="seller-header" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding:10px;background:#f8f9fa;border-radius:6px;">
+                                                    <div>
+                                                        <i class="fa fa-store" style="color:#f57224;"></i>
+                                                        <?php if($group['shop_slug']): ?>
+                                                            <a href="shop.php?slug=<?php echo htmlspecialchars($group['shop_slug']); ?>" style="color:#333;text-decoration:none;font-weight:bold;">
+                                                                <?php echo htmlspecialchars($group['shop_name']); ?>
+                                                            </a>
+                                                        <?php else: ?>
+                                                            <strong><?php echo htmlspecialchars($group['shop_name']); ?></strong>
+                                                        <?php endif; ?>
+                                                        <?php if($group['shop_rating'] > 0): ?>
+                                                            <span style="margin-left:10px;color:#f1c40f;">
+                                                                <?php for($i = 1; $i <= 5; $i++): ?>
+                                                                    <i class="fa <?php echo $i <= round($group['shop_rating']) ? 'fa-star' : 'fa-star-o'; ?>"></i>
+                                                                <?php endfor; ?>
+                                                                <span style="color:#666;font-size:12px;">(<?php echo $group['shop_rating']; ?>/5 from <?php echo $group['rating_count']; ?> reviews)</span>
+                                                            </span>
+                                                        <?php endif; ?>
+                                                    </div>
+                                                    <?php if($group['shop_slug']): ?>
+                                                        <a href="shop.php?slug=<?php echo htmlspecialchars($group['shop_slug']); ?>" class="btn btn-sm btn-default"><i class="fa fa-external-link"></i> View Shop</a>
+                                                    <?php endif; ?>
                                                 </div>
                                                 <div class="order-products">
                                                     <?php foreach ($group['items'] as $item): ?>
                                                         <div class="product-item">
-                                                            <img src="<?php echo get_cart_photo($item['p_featured_photo']); ?>" alt="<?php echo htmlspecialchars($item['product_name']); ?>">
+                                                            <a href="product.php?id=<?php echo $item['product_id']; ?>" style="text-decoration:none;">
+                                                                <img src="<?php echo get_cart_photo($item['p_featured_photo']); ?>" alt="<?php echo htmlspecialchars($item['product_name']); ?>" style="cursor:pointer;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
+                                                            </a>
                                                             <div>
-                                                                <p><strong><?php echo htmlspecialchars($item['product_name']); ?></strong></p>
+                                                                <p><a href="product.php?id=<?php echo $item['product_id']; ?>" style="color:#333;text-decoration:none;"><strong><?php echo htmlspecialchars($item['product_name']); ?></strong></a></p>
                                                                 <p class="text-muted-small">
                                                                     Size: <?php echo $item['size'] ? htmlspecialchars($item['size']) : 'N/A'; ?> |
                                                                     Color: <?php echo $item['color'] ? htmlspecialchars($item['color']) : 'N/A'; ?>
@@ -624,11 +681,15 @@ if(isset($_SESSION['order_flash_error'])) {
                                                         <?php elseif($hasReviewed): ?>
                                                             <span class="btn btn-default btn-sm disabled"><i class="fa fa-check"></i> Reviewed</span>
                                                         <?php endif; ?>
-                                                        <button class="btn btn-default btn-sm" data-toggle="modal" data-target="#<?php echo $modalId; ?>">Contact Seller</button>
+                                                        <a href="start-conversation.php?seller_id=<?php echo $group['seller_id']; ?>&order_id=<?php echo $paymentId; ?>" class="btn btn-default btn-sm"><i class="fa fa-comments"></i> Chat with Shop</a>
+                                                        <a href="customer-invoice.php?payment_id=<?php echo $paymentId; ?>" class="btn btn-info btn-sm" target="_blank"><i class="fa fa-file-text-o"></i> E-Invoice</a>
                                                         <?php if($allowReturn && !$hasReturnRequest): ?>
                                                             <button class="btn btn-info btn-sm" data-toggle="modal" data-target="#<?php echo $returnModalId; ?>">Request Return/Refund</button>
                                                         <?php elseif($hasReturnRequest): ?>
                                                             <span class="status-badge status-refund">Return Requested</span>
+                                                        <?php endif; ?>
+                                                        <?php if($group['seller_id']): ?>
+                                                            <a href="customer-seller-complaint.php?seller_id=<?php echo $group['seller_id']; ?>&payment_id=<?php echo $paymentId; ?>" class="btn btn-outline-danger btn-sm" style="color: #dc3545; border-color: #dc3545;" title="Report this seller"><i class="fa fa-flag"></i> Report Seller</a>
                                                         <?php endif; ?>
                                                     <?php elseif($order['payment_status'] === 'Cancelled'): ?>
                                                         <form method="post" action="customer-order-buy-again.php" class="inline-form">
@@ -638,9 +699,17 @@ if(isset($_SESSION['order_flash_error'])) {
                                                             <button type="submit" class="btn btn-primary btn-sm">Buy Again</button>
                                                         </form>
                                                         <a href="customer-order-cancellation-details.php?payment_id=<?php echo $paymentId; ?>&seller_id=<?php echo $group['seller_key']; ?>" class="btn btn-default btn-sm" target="_blank">View Cancellation Details</a>
-                                                        <button class="btn btn-default btn-sm" data-toggle="modal" data-target="#<?php echo $modalId; ?>">Contact Seller</button>
+                                                        <a href="start-conversation.php?seller_id=<?php echo $group['seller_id']; ?>&order_id=<?php echo $paymentId; ?>" class="btn btn-default btn-sm"><i class="fa fa-comments"></i> Chat with Shop</a>
+                                                        <a href="customer-invoice.php?payment_id=<?php echo $paymentId; ?>" class="btn btn-info btn-sm" target="_blank"><i class="fa fa-file-text-o"></i> E-Invoice</a>
+                                                        <?php if($group['seller_id']): ?>
+                                                            <a href="customer-seller-complaint.php?seller_id=<?php echo $group['seller_id']; ?>&payment_id=<?php echo $paymentId; ?>" class="btn btn-outline-danger btn-sm" style="color: #dc3545; border-color: #dc3545;" title="Report this seller"><i class="fa fa-flag"></i> Report Seller</a>
+                                                        <?php endif; ?>
                                                     <?php else: ?>
-                                                        <button class="btn btn-default btn-sm" data-toggle="modal" data-target="#<?php echo $modalId; ?>">Contact Seller</button>
+                                                        <a href="start-conversation.php?seller_id=<?php echo $group['seller_id']; ?>&order_id=<?php echo $paymentId; ?>" class="btn btn-default btn-sm"><i class="fa fa-comments"></i> Chat with Shop</a>
+                                                        <a href="customer-invoice.php?payment_id=<?php echo $paymentId; ?>" class="btn btn-info btn-sm" target="_blank"><i class="fa fa-file-text-o"></i> E-Invoice</a>
+                                                        <?php if($group['seller_id']): ?>
+                                                            <a href="customer-seller-complaint.php?seller_id=<?php echo $group['seller_id']; ?>&payment_id=<?php echo $paymentId; ?>" class="btn btn-outline-danger btn-sm" style="color: #dc3545; border-color: #dc3545;" title="Report this seller"><i class="fa fa-flag"></i> Report Seller</a>
+                                                        <?php endif; ?>
                                                         <?php if($allowCancel && !$hasCancellation): ?>
                                                             <button class="btn btn-warning btn-sm" data-toggle="modal" data-target="#cancelModal-<?php echo $order['id'].'-'.$sellerKey; ?>">Request Cancellation</button>
                                                         <?php elseif($hasCancellation): ?>

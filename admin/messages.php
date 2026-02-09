@@ -19,6 +19,7 @@ $sql = "SELECT c.*,
            cu.cust_email as customer_email,
            s.seller_name,
            s.seller_email,
+           sh.shop_name,
            (SELECT COUNT(*) FROM tbl_messages m 
             WHERE m.conversation_id = c.conversation_id 
             AND m.is_read = 0) as unread_count,
@@ -28,6 +29,7 @@ $sql = "SELECT c.*,
     FROM tbl_conversations c
     LEFT JOIN tbl_customer cu ON c.customer_id = cu.cust_id
     LEFT JOIN tbl_seller s ON c.seller_id = s.seller_id
+    LEFT JOIN tbl_shop sh ON c.seller_id = sh.seller_id
     WHERE 1=1";
 
 if ($filterSeller) {
@@ -53,13 +55,14 @@ if ($selectedConversationId) {
             SELECT m.*,
                    CASE 
                        WHEN m.sender_type = 'customer' THEN cu.cust_name
-                       WHEN m.sender_type = 'seller' THEN s.seller_name
+                       WHEN m.sender_type = 'seller' THEN COALESCE(sh.shop_name, s.seller_name)
                        WHEN m.sender_type = 'ai_bot' THEN 'AI Assistant'
                        ELSE 'Admin'
                    END as sender_name
             FROM tbl_messages m
             LEFT JOIN tbl_customer cu ON m.sender_type = 'customer' AND m.sender_id = cu.cust_id
             LEFT JOIN tbl_seller s ON m.sender_type = 'seller' AND m.sender_id = s.seller_id
+            LEFT JOIN tbl_shop sh ON m.sender_type = 'seller' AND m.sender_id = sh.seller_id
             WHERE m.conversation_id = ?
             ORDER BY m.created_at ASC
         ");
@@ -316,7 +319,7 @@ $sellers = $stmtSellers->fetchAll(PDO::FETCH_ASSOC);
                                         <div class="conversation-item <?php echo $conv['conversation_id'] == $selectedConversationId ? 'active' : ''; ?> <?php echo $conv['unread_count'] > 0 ? 'unread' : ''; ?>"
                                              onclick="window.location.href='messages.php?conversation_id=<?php echo $conv['conversation_id']; ?>'">
                                             <div class="conversation-info">
-                                                <?php echo htmlspecialchars($conv['customer_name']); ?> → <?php echo htmlspecialchars($conv['seller_name'] ?: 'Support'); ?>
+                                                <?php echo htmlspecialchars($conv['customer_name']); ?> → <?php echo htmlspecialchars($conv['shop_name'] ?: ($conv['seller_name'] ?: 'Support')); ?>
                                                 <?php if ($conv['unread_count'] > 0): ?>
                                                     <span class="unread-badge"><?php echo $conv['unread_count']; ?></span>
                                                 <?php endif; ?>
@@ -342,7 +345,7 @@ $sellers = $stmtSellers->fetchAll(PDO::FETCH_ASSOC);
                                     <h4 style="margin: 0 0 5px 0; font-size: 15px;">
                                         <strong>Customer:</strong> <?php echo htmlspecialchars($selectedConversation['customer_name']); ?>
                                         <span style="margin: 0 10px;">→</span>
-                                        <strong>Seller:</strong> <?php echo htmlspecialchars($selectedConversation['seller_name'] ?: 'Platform Support'); ?>
+                                        <strong>Shop:</strong> <?php echo htmlspecialchars($selectedConversation['shop_name'] ?: ($selectedConversation['seller_name'] ?: 'Platform Support')); ?>
                                     </h4>
                                     <div style="font-size: 12px; color: #666;">
                                         <?php if ($selectedConversation['ai_enabled']): ?>

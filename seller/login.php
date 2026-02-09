@@ -43,6 +43,17 @@ if(isset($_POST['form1'])) {
                 $error_message .= 'Please verify your email first. Check your inbox for the verification link.';
             } elseif($seller_status == 0) {
                 $error_message .= 'Your account is pending admin approval. Please wait for approval notification.';
+            } elseif($seller_status == 2) {
+                // Seller has been rejected - allow login but redirect to business info page
+                if(password_verify($seller_password, $row_password)) {
+                    session_regenerate_id(true);
+                    $_SESSION['seller'] = $row;
+                    $_SESSION['seller_rejected_notice'] = true; // Flag to show notice on business info page
+                    header("location: business-information.php");
+                    exit;
+                } else {
+                    $error_message .= 'Password does not match.';
+                }
             } else {
                 if(password_verify($seller_password, $row_password)) {
                     // Password verified, check if 2FA is enabled

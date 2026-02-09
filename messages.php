@@ -38,13 +38,14 @@ if ($selectedConversationId) {
             SELECT m.*,
                    CASE 
                        WHEN m.sender_type = 'customer' THEN cu.cust_name
-                       WHEN m.sender_type = 'seller' THEN s.seller_name
+                       WHEN m.sender_type = 'seller' THEN COALESCE(sh.shop_name, s.seller_name)
                        WHEN m.sender_type = 'ai_bot' THEN 'AI Assistant'
                        ELSE 'Admin'
                    END as sender_name
             FROM tbl_messages m
             LEFT JOIN tbl_customer cu ON m.sender_type = 'customer' AND m.sender_id = cu.cust_id
             LEFT JOIN tbl_seller s ON m.sender_type = 'seller' AND m.sender_id = s.seller_id
+            LEFT JOIN tbl_shop sh ON m.sender_type = 'seller' AND m.sender_id = sh.seller_id
             WHERE m.conversation_id = ?
             ORDER BY m.created_at ASC
         ");
@@ -281,7 +282,7 @@ if ($selectedConversationId) {
                                     <div class="conversation-item <?php echo $conv['conversation_id'] == $selectedConversationId ? 'active' : ''; ?> <?php echo $conv['unread_count'] > 0 ? 'unread' : ''; ?>"
                                          onclick="window.location.href='messages.php?conversation_id=<?php echo $conv['conversation_id']; ?>'">
                                         <div class="conversation-seller">
-                                            <?php echo htmlspecialchars($conv['seller_name'] ?: 'Platform Support'); ?>
+                                            <?php echo htmlspecialchars($conv['shop_name'] ?: ($conv['seller_name'] ?: 'Platform Support')); ?>
                                             <?php if ($conv['unread_count'] > 0): ?>
                                                 <span class="unread-badge"><?php echo $conv['unread_count']; ?></span>
                                             <?php endif; ?>
@@ -304,7 +305,7 @@ if ($selectedConversationId) {
                             <!-- Chat Header -->
                             <div class="chat-header">
                                 <h4 style="margin: 0;">
-                                    <?php echo htmlspecialchars($selectedConversation['seller_name'] ?: 'Platform Support'); ?>
+                                    <?php echo htmlspecialchars($selectedConversation['shop_name'] ?: ($selectedConversation['seller_name'] ?: 'Platform Support')); ?>
                                 </h4>
                                 <?php if ($selectedConversation['ai_enabled']): ?>
                                     <small><i class="fa fa-robot"></i> AI Assistant Enabled</small>

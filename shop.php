@@ -48,6 +48,136 @@ foreach($result as $row) {
 
 // Decode business hours
 $business_hours_array = json_decode($business_hours, true);
+
+// ========== SELLER STATISTICS ==========
+
+// 1. Get total product count for this seller
+$stmt = $pdo->prepare("SELECT COUNT(*) as total FROM tbl_product WHERE seller_id = ? AND p_is_active = 1 AND (p_approval_status = 'approved' OR p_approval_status IS NULL)");
+$stmt->execute([$seller_id]);
+$total_products = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
+
+// 2. Get ratings from SHOP reviews (tbl_seller_reviews)
+$stmt = $pdo->prepare("SELECT COUNT(*) as total, COALESCE(AVG(rating), 0) as avg_rating
+                       FROM tbl_seller_reviews 
+                       WHERE seller_id = ? AND status = 'active'");
+$stmt->execute([$seller_id]);
+$rating_data = $stmt->fetch(PDO::FETCH_ASSOC);
+$total_ratings = $rating_data['total'];
+$avg_rating = round($rating_data['avg_rating'], 1);
+
+// 3. Get response rate and average response time (from messaging system)
+$response_rate = 0;
+$avg_response_time = 'N/A';
+try {
+    // Get total messages received by seller
+    $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM tbl_messages m 
+                           JOIN tbl_conversations c ON m.conversation_id = c.conversation_id 
+                           WHERE c.seller_id = ? AND m.sender_type = 'customer'");
+    $stmt->execute([$seller_id]);
+    $customer_messages = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
+    
+    // Get total responses from seller
+    $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM tbl_messages m 
+                           JOIN tbl_conversations c ON m.conversation_id = c.conversation_id 
+                           WHERE c.seller_id = ? AND m.sender_type = 'seller'");
+    $stmt->execute([$seller_id]);
+    $seller_responses = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
+    
+    if ($customer_messages > 0) {
+        $response_rate = min(100, round(($seller_responses / $customer_messages) * 100));
+    } else {
+        $response_rate = 100; // No messages yet, assume 100%
+    }
+    
+    // Calculate average response time
+    $stmt = $pdo->prepare("
+        SELECT AVG(TIMESTAMPDIFF(MINUTE, customer_msg.created_at, seller_msg.created_at)) as avg_mins
+        FROM tbl_messages seller_msg
+        JOIN tbl_messages customer_msg ON seller_msg.conversation_id = customer_msg.conversation_id
+        JOIN tbl_conversations c ON seller_msg.conversation_id = c.conversation_id
+        WHERE c.seller_id = ? 
+        AND seller_msg.sender_type = 'seller'
+        AND customer_msg.sender_type = 'customer'
+        AND seller_msg.created_at > customer_msg.created_at
+    ");
+    $stmt->execute([$seller_id]);
+    $response_time = $stmt->fetch(PDO::FETCH_ASSOC)['avg_mins'];
+    
+    if ($response_time !== null && $response_time > 0) {
+        if ($response_time < 60) {
+            $avg_response_time = 'within minutes';
+        } elseif ($response_time < 1440) { // 24 hours
+            $avg_response_time = 'within hours';
+        } else {
+            $avg_response_time = 'within days';
+        }
+    } else {
+        $avg_response_time = 'within minutes';
+    }
+} catch (PDOException $e) {
+    // Tables might not exist yet
+    $response_rate = 100;
+    $avg_response_time = 'within minutes';
+}
+
+// 4. Get when seller joined and check if seller is online
+$joined_date = 'N/A';
+$seller_is_online = false;
+$stmt = $pdo->prepare("SELECT created_at, last_active FROM tbl_seller WHERE seller_id = ?");
+$stmt->execute([$seller_id]);
+$seller_data = $stmt->fetch(PDO::FETCH_ASSOC);
+if ($seller_data) {
+    // Check joined date
+    if (isset($seller_data['created_at'])) {
+        $joined_timestamp = strtotime($seller_data['created_at']);
+        $now = time();
+        $diff_years = floor(($now - $joined_timestamp) / (365 * 24 * 60 * 60));
+        $diff_months = floor(($now - $joined_timestamp) / (30 * 24 * 60 * 60));
+        
+        if ($diff_years >= 1) {
+            $joined_date = $diff_years . ' Year' . ($diff_years > 1 ? 's' : '') . ' Ago';
+        } elseif ($diff_months >= 1) {
+            $joined_date = $diff_months . ' Month' . ($diff_months > 1 ? 's' : '') . ' Ago';
+        } else {
+            $joined_date = 'Recently';
+        }
+    }
+    
+    // Check if seller is online (last active within 15 minutes)
+    if (isset($seller_data['last_active']) && $seller_data['last_active']) {
+        $last_active_time = strtotime($seller_data['last_active']);
+        $seller_is_online = (time() - $last_active_time) < 900; // 15 minutes
+    }
+}
+
+// 5. Get follower count
+$total_followers = 0;
+$is_following = false;
+try {
+    $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM tbl_shop_followers WHERE shop_id = ?");
+    $stmt->execute([$shop_id]);
+    $total_followers = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
+    
+    // Check if current customer is following
+    if (isset($_SESSION['customer'])) {
+        $stmt = $pdo->prepare("SELECT follow_id FROM tbl_shop_followers WHERE shop_id = ? AND cust_id = ?");
+        $stmt->execute([$shop_id, $_SESSION['customer']['cust_id']]);
+        $is_following = $stmt->rowCount() > 0;
+    }
+} catch (PDOException $e) {
+    // Table might not exist yet
+    $total_followers = 0;
+}
+
+// Format large numbers
+function formatNumber($num) {
+    if ($num >= 1000000) {
+        return round($num / 1000000, 1) . 'M';
+    } elseif ($num >= 1000) {
+        return round($num / 1000, 1) . 'K';
+    }
+    return $num;
+}
 ?>
 
 <div class="page">
@@ -55,155 +185,270 @@ $business_hours_array = json_decode($business_hours, true);
         <div class="row">
             <div class="col-md-12">
                 
-                <!-- Shop Header with Banner -->
-                <?php if($shop_banner && file_exists('assets/uploads/'.$shop_banner)): ?>
-                <div class="shop-banner" style="margin-bottom: 30px;">
-                    <img src="assets/uploads/<?php echo $shop_banner; ?>" alt="<?php echo $shop_name; ?> Banner" style="width: 100%; max-height: 300px; object-fit: cover; border-radius: 10px;">
-                </div>
-                <?php endif; ?>
-
-                <!-- Shop Information -->
-                <div class="shop-header" style="background: #fff; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 30px;">
-                    <div class="row">
-                        <div class="col-md-3">
-                            <?php if($shop_logo && file_exists('assets/uploads/'.$shop_logo)): ?>
-                                <img src="assets/uploads/<?php echo $shop_logo; ?>" alt="<?php echo $shop_name; ?>" style="width: 100%; max-width: 200px; border-radius: 10px;">
-                            <?php else: ?>
-                                <div style="width: 200px; height: 200px; background-color: #f0f0f0; border-radius: 10px; display: flex; align-items: center; justify-content: center;">
-                                    <i class="fa fa-store" style="font-size: 64px; color: #ccc;"></i>
-                                </div>
+                <!-- Shopee-Style Shop Header -->
+                <div class="shop-header-container" style="background: #fff; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 25px; overflow: hidden;">
+                    <div style="display: flex; flex-wrap: wrap;">
+                        <!-- Left Side: Banner with Logo Overlay -->
+                        <div style="width: 280px; min-height: 160px; position: relative; background: linear-gradient(135deg, #ee4d2d 0%, #ff6633 100%);">
+                            <?php if($shop_banner && file_exists('assets/uploads/'.$shop_banner)): ?>
+                                <img src="assets/uploads/<?php echo $shop_banner; ?>" alt="<?php echo $shop_name; ?> Banner" style="width: 100%; height: 100%; object-fit: cover; position: absolute; top: 0; left: 0;">
                             <?php endif; ?>
-                        </div>
-                        <div class="col-md-9">
-                            <h1 style="color: #333; margin-bottom: 15px;"><?php echo $shop_name; ?></h1>
-                            <?php if($seller_name): ?>
-                                <p style="color: #666; font-size: 16px; margin-bottom: 10px;"><strong>Owner:</strong> <?php echo $seller_name; ?></p>
-                            <?php endif; ?>
-                            <?php if($shop_description): ?>
-                                <p style="color: #666; line-height: 1.6; margin-bottom: 20px;"><?php echo $shop_description; ?></p>
-                            <?php endif; ?>
+                            <!-- Dark Overlay for readability -->
+                            <div style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.3);"></div>
                             
-                            <div class="row">
-                                <div class="col-md-6">
-                                    <?php if($shop_address): ?>
-                                        <p><i class="fa fa-map-marker"></i> <strong>Address:</strong><br>
-                                        <?php echo $shop_address; ?>
-                                        <?php if($shop_city) echo ', '.$shop_city; ?>
-                                        <?php if($shop_state) echo ', '.$shop_state; ?>
-                                        <?php if($shop_country) echo ', '.$shop_country; ?>
-                                        </p>
-                                    <?php endif; ?>
-                                    
-                                    <?php if($shop_phone): ?>
-                                        <p><i class="fa fa-phone"></i> <strong>Phone:</strong> <?php echo $shop_phone; ?></p>
-                                    <?php endif; ?>
-                                    
-                                    <?php if($shop_email): ?>
-                                        <p><i class="fa fa-envelope"></i> <strong>Email:</strong> <?php echo $shop_email; ?></p>
-                                    <?php endif; ?>
-                                </div>
-                                <div class="col-md-6">
-                                    <!-- Social Media Links -->
-                                    <?php if($shop_facebook || $shop_twitter || $shop_instagram || $shop_youtube): ?>
-                                        <p><strong>Follow Us:</strong></p>
-                                        <div class="social-links">
-                                            <?php if($shop_facebook): ?>
-                                                <a href="<?php echo $shop_facebook; ?>" target="_blank" style="margin-right: 10px; color: #3b5998;"><i class="fa fa-facebook fa-2x"></i></a>
-                                            <?php endif; ?>
-                                            <?php if($shop_twitter): ?>
-                                                <a href="<?php echo $shop_twitter; ?>" target="_blank" style="margin-right: 10px; color: #1da1f2;"><i class="fa fa-twitter fa-2x"></i></a>
-                                            <?php endif; ?>
-                                            <?php if($shop_instagram): ?>
-                                                <a href="<?php echo $shop_instagram; ?>" target="_blank" style="margin-right: 10px; color: #e4405f;"><i class="fa fa-instagram fa-2x"></i></a>
-                                            <?php endif; ?>
-                                            <?php if($shop_youtube): ?>
-                                                <a href="<?php echo $shop_youtube; ?>" target="_blank" style="margin-right: 10px; color: #ff0000;"><i class="fa fa-youtube fa-2x"></i></a>
-                                            <?php endif; ?>
+                            <!-- Shop Info Overlay -->
+                            <div style="position: relative; z-index: 2; padding: 20px; height: 100%; display: flex; flex-direction: column; justify-content: center;">
+                                <div style="display: flex; align-items: center; margin-bottom: 12px;">
+                                    <?php if($shop_logo && file_exists('assets/uploads/'.$shop_logo)): ?>
+                                        <img src="assets/uploads/<?php echo $shop_logo; ?>" alt="<?php echo $shop_name; ?>" style="width: 70px; height: 70px; border-radius: 50%; border: 3px solid #ee4d2d; object-fit: cover; background: #fff;">
+                                    <?php else: ?>
+                                        <div style="width: 70px; height: 70px; background-color: #fff; border-radius: 50%; border: 3px solid #ee4d2d; display: flex; align-items: center; justify-content: center;">
+                                            <i class="fa fa-store" style="font-size: 28px; color: #ee4d2d;"></i>
                                         </div>
                                     <?php endif; ?>
+                                    <div style="margin-left: 12px; color: #fff;">
+                                        <h3 style="margin: 0 0 4px 0; font-size: 18px; font-weight: bold; text-shadow: 0 1px 3px rgba(0,0,0,0.3);"><?php echo htmlspecialchars($shop_name); ?></h3>
+                                        <span style="font-size: 12px;">
+                                            <?php if($seller_is_online): ?>
+                                                <i class="fa fa-circle" style="color: #4cff4c; font-size: 8px;"></i> <span style="color: #4cff4c;">Online</span>
+                                            <?php else: ?>
+                                                <i class="fa fa-circle" style="color: #ccc; font-size: 8px;"></i> <span style="opacity: 0.8;">Offline</span>
+                                            <?php endif; ?>
+                                        </span>
+                                    </div>
                                 </div>
+                                
+                                <!-- Transparent Action Buttons -->
+                                <div style="display: flex; gap: 8px;">
+                                    <button type="button" id="followBtn" 
+                                            style="flex: 1; padding: 6px 12px; border-radius: 4px; font-size: 13px; font-weight: 500; cursor: pointer; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.8); transition: all 0.2s;"
+                                            data-shop-id="<?php echo $shop_id; ?>" 
+                                            data-seller-id="<?php echo $seller_id; ?>"
+                                            data-following="<?php echo $is_following ? '1' : '0'; ?>">
+                                        <i class="fa <?php echo $is_following ? 'fa-check' : 'fa-plus'; ?>"></i> 
+                                        <span id="followText"><?php echo $is_following ? 'Following' : 'Follow'; ?></span>
+                                    </button>
+                                    <?php if(isset($_SESSION['customer'])): ?>
+                                        <a href="start-conversation.php?seller_id=<?php echo $seller_id; ?>" style="flex: 1; padding: 6px 12px; border-radius: 4px; font-size: 13px; font-weight: 500; text-align: center; text-decoration: none; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.8); transition: all 0.2s;">
+                                            <i class="fa fa-comments"></i> Chat
+                                        </a>
+                                    <?php else: ?>
+                                        <a href="login.php" style="flex: 1; padding: 6px 12px; border-radius: 4px; font-size: 13px; font-weight: 500; text-align: center; text-decoration: none; background: transparent; color: #fff; border: 1px solid rgba(255,255,255,0.8); transition: all 0.2s;">
+                                            <i class="fa fa-comments"></i> Chat
+                                        </a>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Right Side: Statistics Grid -->
+                        <div style="flex: 1; padding: 20px 25px; display: flex; flex-wrap: wrap; align-items: center;">
+                            <!-- Products -->
+                            <div style="width: 50%; padding: 8px 15px; display: flex; align-items: center;">
+                                <i class="fa fa-shopping-bag" style="color: #ee4d2d; margin-right: 10px; font-size: 14px;"></i>
+                                <span style="color: #888; font-size: 13px;">Products:</span>
+                                <span style="color: #ee4d2d; font-weight: 500; margin-left: 5px;"><?php echo formatNumber($total_products); ?></span>
+                            </div>
+                            
+                            <!-- Followers -->
+                            <div style="width: 50%; padding: 8px 15px; display: flex; align-items: center;">
+                                <i class="fa fa-users" style="color: #ee4d2d; margin-right: 10px; font-size: 14px;"></i>
+                                <span style="color: #888; font-size: 13px;">Followers:</span>
+                                <span style="color: #ee4d2d; font-weight: 500; margin-left: 5px;" id="followerCount"><?php echo formatNumber($total_followers); ?></span>
+                            </div>
+                            
+                            <!-- Following (placeholder - you can add actual following count if needed) -->
+                            <div style="width: 50%; padding: 8px 15px; display: flex; align-items: center;">
+                                <i class="fa fa-user-plus" style="color: #ee4d2d; margin-right: 10px; font-size: 14px;"></i>
+                                <span style="color: #888; font-size: 13px;">Following:</span>
+                                <span style="color: #ee4d2d; font-weight: 500; margin-left: 5px;">0</span>
+                            </div>
+                            
+                            <!-- Rating -->
+                            <div style="width: 50%; padding: 8px 15px; display: flex; align-items: center;">
+                                <i class="fa fa-star" style="color: #ee4d2d; margin-right: 10px; font-size: 14px;"></i>
+                                <span style="color: #888; font-size: 13px;">Rating:</span>
+                                <span style="color: #ee4d2d; font-weight: 500; margin-left: 5px;"><?php echo $avg_rating; ?> (<?php echo formatNumber($total_ratings); ?> Rating<?php echo $total_ratings != 1 ? 's' : ''; ?>)</span>
+                            </div>
+                            
+                            <!-- Chat Performance -->
+                            <div style="width: 50%; padding: 8px 15px; display: flex; align-items: center;">
+                                <i class="fa fa-comments" style="color: #ee4d2d; margin-right: 10px; font-size: 14px;"></i>
+                                <span style="color: #888; font-size: 13px;">Chat Performance:</span>
+                                <span style="color: <?php echo $response_rate >= 80 ? '#27ae60' : ($response_rate >= 50 ? '#f39c12' : '#e74c3c'); ?>; font-weight: 500; margin-left: 5px;"><?php echo $response_rate; ?>%</span>
+                                <span style="color: #888; font-size: 11px; margin-left: 3px;">(<?php echo $avg_response_time; ?>)</span>
+                            </div>
+                            
+                            <!-- Joined -->
+                            <div style="width: 50%; padding: 8px 15px; display: flex; align-items: center;">
+                                <i class="fa fa-calendar" style="color: #ee4d2d; margin-right: 10px; font-size: 14px;"></i>
+                                <span style="color: #888; font-size: 13px;">Joined:</span>
+                                <span style="color: #ee4d2d; font-weight: 500; margin-left: 5px;"><?php echo $joined_date; ?></span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Seller Reviews Summary -->
+                <!-- Shop Description (if exists) -->
+                <?php if($shop_description): ?>
+                <div style="background: #fff; border-radius: 8px; padding: 15px 20px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.08);">
+                    <p style="color: #333; line-height: 1.6; margin: 0; font-size: 14px;">
+                        <?php echo strlen($shop_description) > 300 ? htmlspecialchars(substr($shop_description, 0, 300)) . '...' : htmlspecialchars($shop_description); ?>
+                    </p>
+                </div>
+                <?php endif; ?>
+                
+                <!-- Contact & Social Info Bar -->
+                <div style="background: #fff; padding: 15px 25px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 30px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;">
+                    <div style="display: flex; flex-wrap: wrap; gap: 20px;">
+                        <?php if($shop_address): ?>
+                            <span style="color: #666; font-size: 13px;"><i class="fa fa-map-marker" style="color: #ee4d2d;"></i> <?php echo htmlspecialchars($shop_address); ?><?php if($shop_city) echo ', ' . htmlspecialchars($shop_city); ?></span>
+                        <?php endif; ?>
+                        <?php if($shop_phone): ?>
+                            <span style="color: #666; font-size: 13px;"><i class="fa fa-phone" style="color: #ee4d2d;"></i> <?php echo htmlspecialchars($shop_phone); ?></span>
+                        <?php endif; ?>
+                        <?php if($shop_email): ?>
+                            <span style="color: #666; font-size: 13px;"><i class="fa fa-envelope" style="color: #ee4d2d;"></i> <?php echo htmlspecialchars($shop_email); ?></span>
+                        <?php endif; ?>
+                    </div>
+                    
+                    <!-- Social Media Links -->
+                    <?php if($shop_facebook || $shop_twitter || $shop_instagram || $shop_youtube): ?>
+                        <div class="social-links" style="display: flex; gap: 10px;">
+                            <?php if($shop_facebook): ?>
+                                <a href="<?php echo $shop_facebook; ?>" target="_blank" style="color: #3b5998;"><i class="fa fa-facebook fa-lg"></i></a>
+                            <?php endif; ?>
+                            <?php if($shop_twitter): ?>
+                                <a href="<?php echo $shop_twitter; ?>" target="_blank" style="color: #1da1f2;"><i class="fa fa-twitter fa-lg"></i></a>
+                            <?php endif; ?>
+                            <?php if($shop_instagram): ?>
+                                <a href="<?php echo $shop_instagram; ?>" target="_blank" style="color: #e4405f;"><i class="fa fa-instagram fa-lg"></i></a>
+                            <?php endif; ?>
+                            <?php if($shop_youtube): ?>
+                                <a href="<?php echo $shop_youtube; ?>" target="_blank" style="color: #ff0000;"><i class="fa fa-youtube fa-lg"></i></a>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+
+                <!-- AI Shop Review Summary -->
                 <?php
-                // Get seller reviews
+                // Get seller reviews from tbl_seller_reviews
                 $reviewStmt = $pdo->prepare("SELECT * FROM tbl_seller_reviews WHERE seller_id = ? AND status = 'active' ORDER BY created_at DESC");
                 $reviewStmt->execute([$seller_id]);
                 $sellerReviews = $reviewStmt->fetchAll(PDO::FETCH_ASSOC);
                 $reviewCount = count($sellerReviews);
                 
-                if ($reviewCount > 0):
-                    // Calculate average rating
+                // Calculate average rating
+                $avgRating = 0;
+                if ($reviewCount > 0) {
                     $totalRating = array_sum(array_column($sellerReviews, 'rating'));
-                    $avgRating = $reviewCount > 0 ? round($totalRating / $reviewCount, 1) : 0;
-                    
-                    // Get AI Summary
-                    $aiSummary = null;
-                    if ($reviewCount >= 3) {
-                        require_once('admin/inc/AIReviewSummarizer.php');
-                        $aiSummarizer = new AIReviewSummarizer($pdo);
-                        $aiSummary = $aiSummarizer->getSellerSummary($seller_id);
-                    }
+                    $avgRating = round($totalRating / $reviewCount, 1);
+                }
+                
+                // Get AI Summary if exists
+                $aiSummary = null;
+                if ($reviewCount >= 3) {
+                    require_once('admin/inc/AIReviewSummarizer.php');
+                    $aiSummarizer = new AIReviewSummarizer($pdo);
+                    $aiSummary = $aiSummarizer->getSellerSummary($seller_id);
+                }
                 ?>
-                <div class="seller-reviews-section" style="background: #fff; padding: 30px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 30px;">
-                    <h3 style="margin-bottom: 20px; color: #333;"><i class="fa fa-star"></i> Seller Reviews</h3>
-                    
-                    <div class="row">
-                        <div class="col-md-4">
-                            <div style="text-align: center; padding: 20px; background: #f8f9fa; border-radius: 10px;">
-                                <div style="font-size: 48px; color: #f1c40f; font-weight: bold;"><?php echo $avgRating; ?></div>
-                                <div style="color: #f1c40f; margin-bottom: 10px;">
-                                    <?php for ($i = 1; $i <= 5; $i++): ?>
-                                        <i class="fa <?php echo $i <= round($avgRating) ? 'fa-star' : 'fa-star-o'; ?>"></i>
-                                    <?php endfor; ?>
-                                </div>
-                                <div style="color: #666;">Based on <?php echo $reviewCount; ?> reviews</div>
-                            </div>
+                
+                <div class="ai-review-section" style="background: #fff; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); margin-bottom: 25px; overflow: hidden;">
+                    <div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 15px 20px; display: flex; align-items: center; justify-content: space-between;">
+                        <div style="display: flex; align-items: center; color: #fff;">
+                            <i class="fa fa-magic" style="font-size: 20px; margin-right: 10px;"></i>
+                            <span style="font-size: 16px; font-weight: 600;">AI Shop Review Summary</span>
                         </div>
-                        
-                        <div class="col-md-8">
-                            <?php if ($aiSummary && !empty($aiSummary['summary_content'])): ?>
-                            <div class="ai-summary-card" style="background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); border-radius: 12px; padding: 20px; margin-bottom: 15px;">
-                                <div style="display: flex; align-items: center; margin-bottom: 10px;">
-                                    <i class="fa fa-magic" style="font-size: 18px; color: #667eea; margin-right: 10px;"></i>
-                                    <strong style="color: #333;">AI Review Summary</strong>
-                                </div>
-                                <div style="background: white; padding: 12px; border-radius: 8px; line-height: 1.6;">
-                                    <?php echo nl2br(htmlspecialchars($aiSummary['summary_content'])); ?>
-                                </div>
+                        <div style="display: flex; align-items: center; gap: 15px;">
+                            <div style="color: #fff; font-size: 14px;">
+                                <i class="fa fa-star" style="color: #ffd700;"></i> 
+                                <strong><?php echo $avgRating; ?></strong> 
+                                <span style="opacity: 0.8;">(<?php echo $reviewCount; ?> reviews)</span>
                             </div>
+                            <?php if ($reviewCount >= 3): ?>
+                            <button type="button" id="generateAiSummaryBtn" class="btn btn-sm" 
+                                    style="background: rgba(255,255,255,0.2); color: #fff; border: 1px solid rgba(255,255,255,0.4); border-radius: 20px; padding: 5px 15px; font-size: 12px;"
+                                    data-seller-id="<?php echo $seller_id; ?>">
+                                <i class="fa fa-refresh"></i> Generate
+                            </button>
                             <?php endif; ?>
-                            
-                            <!-- Recent Reviews -->
-                            <div class="recent-reviews">
-                                <strong>Recent Reviews:</strong>
-                                <?php 
-                                $displayReviews = array_slice($sellerReviews, 0, 3);
-                                foreach ($displayReviews as $review):
-                                    $custStmt = $pdo->prepare("SELECT cust_name FROM tbl_customer WHERE cust_id = ?");
-                                    $custStmt->execute([$review['cust_id']]);
-                                    $customer = $custStmt->fetch(PDO::FETCH_ASSOC);
-                                ?>
-                                <div style="background: #f8f9fa; padding: 12px; border-radius: 8px; margin: 10px 0;">
-                                    <div style="color: #f1c40f; margin-bottom: 5px;">
-                                        <?php for ($i = 1; $i <= 5; $i++): ?>
-                                            <i class="fa <?php echo $i <= $review['rating'] ? 'fa-star' : 'fa-star-o'; ?>"></i>
-                                        <?php endfor; ?>
-                                        <span style="color: #999; font-size: 12px; margin-left: 10px;">
-                                            by <?php echo htmlspecialchars($customer['cust_name'] ?? 'Customer'); ?>
-                                        </span>
-                                    </div>
-                                    <div style="color: #666;"><?php echo htmlspecialchars($review['comment'] ?: 'No comment'); ?></div>
-                                </div>
-                                <?php endforeach; ?>
-                            </div>
                         </div>
                     </div>
+                    
+                    <div style="padding: 20px;">
+                        <?php if ($reviewCount < 3): ?>
+                            <div style="text-align: center; color: #888; padding: 30px;">
+                                <i class="fa fa-info-circle" style="font-size: 32px; margin-bottom: 10px; color: #ddd;"></i>
+                                <p style="margin: 0;">At least 3 shop reviews are needed to generate an AI summary.</p>
+                                <p style="margin: 5px 0 0 0; font-size: 13px; color: #aaa;">Current reviews: <?php echo $reviewCount; ?></p>
+                            </div>
+                        <?php elseif ($aiSummary && !empty($aiSummary['summary_content'])): ?>
+                            <div id="aiSummaryContent">
+                                <?php 
+                                $summaryData = json_decode($aiSummary['summary_content'], true);
+                                if ($summaryData): 
+                                ?>
+                                    <!-- Sentiment & Overall -->
+                                    <div style="display: flex; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;">
+                                        <div style="flex: 1; min-width: 200px; background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 100%); border-radius: 8px; padding: 15px;">
+                                            <div style="font-size: 12px; color: #388e3c; margin-bottom: 5px; font-weight: 600;">OVERALL SENTIMENT</div>
+                                            <div style="font-size: 18px; color: #2e7d32; font-weight: bold;">
+                                                <?php echo htmlspecialchars($summaryData['sentiment'] ?? 'Positive'); ?>
+                                            </div>
+                                        </div>
+                                        <div style="flex: 2; min-width: 300px; background: #f8f9fa; border-radius: 8px; padding: 15px;">
+                                            <div style="font-size: 12px; color: #666; margin-bottom: 5px; font-weight: 600;">SUMMARY</div>
+                                            <div style="font-size: 14px; color: #333; line-height: 1.6;">
+                                                <?php echo htmlspecialchars($summaryData['summary'] ?? $aiSummary['summary_content']); ?>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <!-- Pros & Cons -->
+                                    <div style="display: flex; flex-wrap: wrap; gap: 15px;">
+                                        <?php if (!empty($summaryData['pros'])): ?>
+                                        <div style="flex: 1; min-width: 200px; background: #e3f2fd; border-radius: 8px; padding: 15px;">
+                                            <div style="font-size: 12px; color: #1565c0; margin-bottom: 10px; font-weight: 600;">
+                                                <i class="fa fa-thumbs-up"></i> PROS
+                                            </div>
+                                            <ul style="margin: 0; padding-left: 18px; color: #333; font-size: 13px;">
+                                                <?php foreach ((array)$summaryData['pros'] as $pro): ?>
+                                                    <li style="margin-bottom: 5px;"><?php echo htmlspecialchars($pro); ?></li>
+                                                <?php endforeach; ?>
+                                            </ul>
+                                        </div>
+                                        <?php endif; ?>
+                                        
+                                        <?php if (!empty($summaryData['cons'])): ?>
+                                        <div style="flex: 1; min-width: 200px; background: #fce4ec; border-radius: 8px; padding: 15px;">
+                                            <div style="font-size: 12px; color: #c62828; margin-bottom: 10px; font-weight: 600;">
+                                                <i class="fa fa-thumbs-down"></i> CONS
+                                            </div>
+                                            <ul style="margin: 0; padding-left: 18px; color: #333; font-size: 13px;">
+                                                <?php foreach ((array)$summaryData['cons'] as $con): ?>
+                                                    <li style="margin-bottom: 5px;"><?php echo htmlspecialchars($con); ?></li>
+                                                <?php endforeach; ?>
+                                            </ul>
+                                        </div>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php else: ?>
+                                    <!-- Plain text summary -->
+                                    <div style="background: #f8f9fa; border-radius: 8px; padding: 20px; line-height: 1.7; color: #333;">
+                                        <?php echo nl2br(htmlspecialchars($aiSummary['summary_content'])); ?>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        <?php else: ?>
+                            <div id="aiSummaryContent" style="text-align: center; color: #888; padding: 30px;">
+                                <i class="fa fa-magic" style="font-size: 32px; margin-bottom: 10px; color: #ddd;"></i>
+                                <p style="margin: 0;">Click "Generate" to create an AI summary of shop reviews.</p>
+                            </div>
+                        <?php endif; ?>
+                    </div>
                 </div>
-                <?php endif; ?>
 
                 <!-- Shop Products -->
                 <div class="shop-products">
@@ -248,26 +493,26 @@ $business_hours_array = json_decode($business_hours, true);
                         
                         foreach($products as $product):
                         ?>
-                        <div class="col-md-4 col-sm-6 product-item" data-category="<?php echo $product['tcat_id']; ?>" style="margin-bottom: 30px;">
-                            <div class="product" style="border: 1px solid #ddd; border-radius: 8px; overflow: hidden; transition: transform 0.3s;">
+                        <div class="col-lg-2 col-md-3 col-sm-4 col-xs-6 product-item" data-category="<?php echo $product['tcat_id']; ?>" style="margin-bottom: 20px; padding: 8px;">
+                            <div class="product" style="border: 1px solid #ddd; border-radius: 6px; overflow: hidden; transition: transform 0.3s;">
                                 <div class="product-thumb-holder">
                                     <a href="product.php?id=<?php echo $product['p_id']; ?>">
-                                        <img src="assets/uploads/<?php echo htmlspecialchars($product['p_featured_photo']); ?>" alt="<?php echo htmlspecialchars($product['p_name']); ?>" style="width: 100%; height: 250px; object-fit: cover;">
+                                        <img src="assets/uploads/<?php echo htmlspecialchars($product['p_featured_photo']); ?>" alt="<?php echo htmlspecialchars($product['p_name']); ?>" style="width: 100%; height: 150px; object-fit: cover;">
                                     </a>
                                 </div>
-                                <div class="product-content" style="padding: 15px;">
-                                    <h3 style="font-size: 16px; margin-bottom: 10px;">
+                                <div class="product-content" style="padding: 10px;">
+                                    <h3 style="font-size: 13px; margin-bottom: 5px; line-height: 1.3; height: 34px; overflow: hidden;">
                                         <a href="product.php?id=<?php echo $product['p_id']; ?>" style="color: #333; text-decoration: none;">
                                             <?php echo htmlspecialchars($product['p_name']); ?>
                                         </a>
                                     </h3>
-                                    <div class="product-price" style="margin-bottom: 10px;">
+                                    <div class="product-price" style="margin-bottom: 5px;">
                                         <?php if($product['p_old_price'] != ''): ?>
-                                            <del style="color: #999;">P<?php echo number_format($product['p_old_price'], 2); ?></del>
+                                            <del style="color: #999; font-size: 11px;">P<?php echo number_format($product['p_old_price'], 2); ?></del>
                                         <?php endif; ?>
-                                        <span style="color: #e74c3c; font-weight: bold; font-size: 18px;">P<?php echo number_format($product['p_current_price'], 2); ?></span>
+                                        <span style="color: #e74c3c; font-weight: bold; font-size: 14px;">P<?php echo number_format($product['p_current_price'], 2); ?></span>
                                     </div>
-                                    <div class="product-category" style="color: #666; font-size: 12px;">
+                                    <div class="product-category" style="color: #666; font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                                         <?php echo htmlspecialchars($product['tcat_name']); ?> &gt; <?php echo htmlspecialchars($product['mcat_name']); ?> &gt; <?php echo htmlspecialchars($product['ecat_name']); ?>
                                     </div>
                                 </div>
@@ -419,11 +664,48 @@ document.querySelectorAll('.product').forEach(product => {
     transform: scale(1.2);
 }
 
+#followBtn {
+    transition: all 0.3s ease;
+}
+
+#followBtn:hover {
+    transform: scale(1.02);
+    opacity: 0.9;
+}
+
+.seller-stats {
+    transition: all 0.3s ease;
+}
+
 @media (max-width: 768px) {
-    .shop-header .col-md-3,
-    .shop-header .col-md-9 {
+    .shop-header .col-md-4,
+    .shop-header .col-md-8 {
         text-align: center;
         margin-bottom: 20px;
+    }
+    
+    .shop-header .col-md-4 > div {
+        flex-direction: column !important;
+        text-align: center;
+    }
+    
+    .shop-header .col-md-4 > div > div {
+        margin-left: 0 !important;
+        margin-top: 10px;
+    }
+    
+    .seller-stats {
+        flex-direction: column !important;
+    }
+    
+    .seller-stats > div {
+        border-left: none !important;
+        border-bottom: 1px solid rgba(255,255,255,0.2);
+        padding: 15px !important;
+    }
+    
+    .seller-stats > div:last-child {
+        border-bottom: none;
     }
     
     .category-filter {
@@ -431,5 +713,117 @@ document.querySelectorAll('.product').forEach(product => {
     }
 }
 </style>
+
+<script>
+// Follow Button Functionality
+document.addEventListener('DOMContentLoaded', function() {
+    const followBtn = document.getElementById('followBtn');
+    if (followBtn) {
+        followBtn.addEventListener('click', function() {
+            const shopId = this.dataset.shopId;
+            const sellerId = this.dataset.sellerId;
+            const isFollowing = this.dataset.following === '1';
+            const action = isFollowing ? 'unfollow' : 'follow';
+            
+            // Disable button while processing
+            this.disabled = true;
+            
+            fetch('ajax-follow-shop.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: `action=${action}&shop_id=${shopId}&seller_id=${sellerId}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Update UI
+                    if (data.is_following) {
+                        followBtn.dataset.following = '1';
+                        followBtn.innerHTML = '<i class="fa fa-check"></i> <span id="followText">Following</span>';
+                        followBtn.style.background = '#fff';
+                        followBtn.style.color = '#ee4d2d';
+                    } else {
+                        followBtn.dataset.following = '0';
+                        followBtn.innerHTML = '<i class="fa fa-plus"></i> <span id="followText">Follow</span>';
+                        followBtn.style.background = 'transparent';
+                        followBtn.style.color = '#fff';
+                    }
+                    
+                    // Update follower count
+                    const followerCountEl = document.getElementById('followerCount');
+                    if (followerCountEl) {
+                        followerCountEl.textContent = formatNumber(data.follower_count);
+                    }
+                } else {
+                    if (data.require_login) {
+                        if (confirm('Please login to follow shops. Go to login page?')) {
+                            window.location.href = 'login.php';
+                        }
+                    } else {
+                        alert(data.message || 'An error occurred');
+                    }
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('An error occurred. Please try again.');
+            })
+            .finally(() => {
+                followBtn.disabled = false;
+            });
+        });
+    }
+    
+    function formatNumber(num) {
+        if (num >= 1000000) {
+            return (num / 1000000).toFixed(1) + 'M';
+        } else if (num >= 1000) {
+            return (num / 1000).toFixed(1) + 'K';
+        }
+        return num;
+    }
+    
+    // Generate AI Summary button handler
+    const generateBtn = document.getElementById('generateAiSummaryBtn');
+    if (generateBtn) {
+        generateBtn.addEventListener('click', function() {
+            const sellerId = this.dataset.sellerId;
+            const btn = this;
+            const originalHtml = btn.innerHTML;
+            
+            // Show loading state
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Generating...';
+            
+            fetch('ajax-generate-seller-summary.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: `seller_id=${sellerId}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Reload page to show new summary
+                    location.reload();
+                } else {
+                    alert(data.message || 'Failed to generate summary');
+                    btn.innerHTML = originalHtml;
+                    btn.disabled = false;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('An error occurred. Please try again.');
+                btn.innerHTML = originalHtml;
+                btn.disabled = false;
+            });
+        });
+    }
+});
+</script>
 
 <?php require_once('footer.php'); ?>

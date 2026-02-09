@@ -195,6 +195,12 @@ if(!isset($_SESSION['user'])) {
                             <i class="fa fa-line-chart"></i> <span>Seller Performance</span>
                         </a>
                     </li>
+                    
+                    <li class="treeview <?php if( ($cur_page == 'seller-complaints.php') || ($cur_page == 'seller-complaint-view.php') ) {echo 'active';} ?>">
+                        <a href="seller-complaints.php">
+                            <i class="fa fa-flag"></i> <span>Seller Complaints</span>
+                        </a>
+                    </li>
 
                     <li class="treeview <?php if( ($cur_page == 'seller-terms.php') || ($cur_page == 'seller-terms-edit.php') ) {echo 'active';} ?>">
                         <a href="seller-terms.php">

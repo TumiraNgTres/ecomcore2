@@ -1,12 +1,16 @@
 <?php
 ob_start();
-session_start();
-include("admin/inc/config.php");
-include("admin/inc/functions.php");
-include("admin/inc/CSRF_Protect.php");
-include("admin/inc/CaptchaVerify.php");
-include("admin/inc/TwoFactorAuth.php");
-$csrf = new CSRF_Protect();
+if(session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
+include_once("admin/inc/config.php");
+include_once("admin/inc/functions.php");
+include_once("admin/inc/CSRF_Protect.php");
+include_once("admin/inc/CaptchaVerify.php");
+include_once("admin/inc/TwoFactorAuth.php");
+if(!isset($csrf)) {
+    $csrf = new CSRF_Protect();
+}
 $error_message = '';
 $success_message = '';
 $error_message1 = '';

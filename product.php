@@ -534,48 +534,155 @@ if($success_message1 != '') {
 					</div>
 
 					<!-- Shop Information Section -->
-					<?php if($shop_name): ?>
+					<?php if($shop_name): 
+					// Get shop_id for this seller
+					$stmt = $pdo->prepare("SELECT shop_id, created_at FROM tbl_shop WHERE seller_id = ?");
+					$stmt->execute([$seller_id]);
+					$shop_data = $stmt->fetch(PDO::FETCH_ASSOC);
+					$shop_id = $shop_data ? $shop_data['shop_id'] : 0;
+					
+					// Get total product count
+					$stmt = $pdo->prepare("SELECT COUNT(*) as total FROM tbl_product WHERE seller_id = ? AND p_is_active = 1 AND (p_approval_status = 'approved' OR p_approval_status IS NULL)");
+					$stmt->execute([$seller_id]);
+					$seller_products = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
+					
+					// Get ratings from SHOP reviews (tbl_seller_reviews)
+					$stmt = $pdo->prepare("SELECT COUNT(*) as total, COALESCE(AVG(rating), 0) as avg_rating
+					                       FROM tbl_seller_reviews 
+					                       WHERE seller_id = ? AND status = 'active'");
+					$stmt->execute([$seller_id]);
+					$seller_rating_data = $stmt->fetch(PDO::FETCH_ASSOC);
+					$seller_total_ratings = $seller_rating_data['total'];
+					$seller_avg_rating = round($seller_rating_data['avg_rating'], 1);
+					
+					// Get response rate and time
+					$seller_response_rate = 100;
+					$seller_response_time = 'within minutes';
+					try {
+					    $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM tbl_messages m 
+					                           JOIN tbl_conversations c ON m.conversation_id = c.conversation_id 
+					                           WHERE c.seller_id = ? AND m.sender_type = 'customer'");
+					    $stmt->execute([$seller_id]);
+					    $cust_msgs = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
+					    
+					    $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM tbl_messages m 
+					                           JOIN tbl_conversations c ON m.conversation_id = c.conversation_id 
+					                           WHERE c.seller_id = ? AND m.sender_type = 'seller'");
+					    $stmt->execute([$seller_id]);
+					    $sell_msgs = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
+					    
+					    if ($cust_msgs > 0) {
+					        $seller_response_rate = min(100, round(($sell_msgs / $cust_msgs) * 100));
+					    }
+					} catch (PDOException $e) { }
+					
+					// Get when seller joined and check if online
+					$seller_joined = 'N/A';
+					$seller_is_online = false;
+					$stmt = $pdo->prepare("SELECT created_at, last_active FROM tbl_seller WHERE seller_id = ?");
+					$stmt->execute([$seller_id]);
+					$sdata = $stmt->fetch(PDO::FETCH_ASSOC);
+					if ($sdata) {
+					    if (isset($sdata['created_at'])) {
+					        $diff_years = floor((time() - strtotime($sdata['created_at'])) / (365 * 24 * 60 * 60));
+					        $diff_months = floor((time() - strtotime($sdata['created_at'])) / (30 * 24 * 60 * 60));
+					        if ($diff_years >= 1) {
+					            $seller_joined = $diff_years . ' Year' . ($diff_years > 1 ? 's' : '') . ' Ago';
+					        } elseif ($diff_months >= 1) {
+					            $seller_joined = $diff_months . ' Month' . ($diff_months > 1 ? 's' : '') . ' Ago';
+					        } else {
+					            $seller_joined = 'Recently';
+					        }
+					    }
+					    // Check if seller is online (last active within 15 minutes)
+					    if (isset($sdata['last_active']) && $sdata['last_active']) {
+					        $seller_is_online = (time() - strtotime($sdata['last_active'])) < 900;
+					    }
+					}
+					
+					// Get follower count
+					$seller_followers = 0;
+					try {
+					    $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM tbl_shop_followers WHERE shop_id = ?");
+					    $stmt->execute([$shop_id]);
+					    $seller_followers = $stmt->fetch(PDO::FETCH_ASSOC)['total'];
+					} catch (PDOException $e) { }
+					
+					// Format large numbers function
+					if (!function_exists('formatNumShort')) {
+					    function formatNumShort($num) {
+					        if ($num >= 1000000) return round($num / 1000000, 1) . 'M';
+					        elseif ($num >= 1000) return round($num / 1000, 1) . 'K';
+					        return $num;
+					    }
+					}
+					?>
 					<div class="row" style="margin-top: 30px; margin-bottom: 30px;">
 						<div class="col-md-12">
-							<div class="shop-info-section" style="border: 1px solid #ddd; border-radius: 8px; padding: 20px; background-color: #f9f9f9;">
+							<div class="shop-info-section" style="border: 1px solid #ddd; border-radius: 8px; padding: 20px; background-color: #fff;">
 								<div class="row">
-									<div class="col-md-3">
+									<!-- Shop Logo & Name -->
+									<div class="col-md-4 col-sm-12" style="display: flex; align-items: center; margin-bottom: 15px;">
 										<?php if($shop_logo && file_exists('assets/uploads/'.$shop_logo)): ?>
-											<img src="assets/uploads/<?php echo $shop_logo; ?>" alt="<?php echo $shop_name; ?>" style="width: 100%; max-width: 150px; border-radius: 8px;">
+											<img src="assets/uploads/<?php echo $shop_logo; ?>" alt="<?php echo htmlspecialchars($shop_name); ?>" style="width: 80px; height: 80px; border-radius: 50%; border: 2px solid #ee4d2d; object-fit: cover;">
 										<?php else: ?>
-											<div style="width: 150px; height: 150px; background-color: #eee; border-radius: 8px; display: flex; align-items: center; justify-content: center;">
-												<i class="fa fa-store" style="font-size: 48px; color: #999;"></i>
+											<div style="width: 80px; height: 80px; background-color: #eee; border-radius: 50%; border: 2px solid #ee4d2d; display: flex; align-items: center; justify-content: center;">
+												<i class="fa fa-store" style="font-size: 32px; color: #999;"></i>
 											</div>
 										<?php endif; ?>
+										<div style="margin-left: 15px;">
+											<h4 style="margin: 0 0 5px 0; color: #333;"><?php echo htmlspecialchars($shop_name); ?></h4>
+											<span style="font-size: 12px;">
+												<?php if($seller_is_online): ?>
+													<i class="fa fa-circle" style="color: #27ae60; font-size: 8px;"></i> <span style="color: #27ae60;">Online</span>
+												<?php else: ?>
+													<i class="fa fa-circle" style="color: #ccc; font-size: 8px;"></i> <span style="color: #999;">Offline</span>
+												<?php endif; ?>
+											</span>
+											<div style="margin-top: 10px;">
+												<?php if(isset($_SESSION['customer']) && $seller_id): ?>
+													<a href="start-conversation.php?seller_id=<?php echo $seller_id; ?>&product_id=<?php echo $_REQUEST['id']; ?>" class="btn btn-sm" style="background: #ee4d2d; color: #fff; border-radius: 3px; margin-right: 5px;"><i class="fa fa-comments"></i> Chat Now</a>
+												<?php else: ?>
+													<a href="login.php" class="btn btn-sm" style="background: #ee4d2d; color: #fff; border-radius: 3px; margin-right: 5px;"><i class="fa fa-comments"></i> Chat Now</a>
+												<?php endif; ?>
+												<a href="shop.php?slug=<?php echo $shop_slug; ?>" class="btn btn-sm" style="background: transparent; color: #555; border: 1px solid #555; border-radius: 3px;"><i class="fa fa-store"></i> View Shop</a>
+											</div>
+										</div>
 									</div>
-									<div class="col-md-6">
-										<h3 style="margin-top: 0; color: #333;"><?php echo $shop_name; ?></h3>
-										<?php if($seller_name): ?>
-											<p style="color: #666; margin-bottom: 10px;"><strong>Seller:</strong> <?php echo $seller_name; ?></p>
-										<?php endif; ?>
-										<?php if($shop_description): ?>
-											<p style="color: #666; line-height: 1.6;"><?php echo substr($shop_description, 0, 200); ?><?php if(strlen($shop_description) > 200) echo '...'; ?></p>
-										<?php endif; ?>
-									</div>
-									<div class="col-md-3 text-right">
-										<a href="shop.php?slug=<?php echo $shop_slug; ?>" class="btn btn-primary btn-lg" style="margin-top: 20px;">
-																				<i class="fa fa-store"></i> View Shop
-								</a>
-								<?php if(isset($_SESSION['customer']) && $seller_id): ?>
-								<a href="start-conversation.php?seller_id=<?php echo $seller_id; ?>&product_id=<?php echo $_REQUEST['id']; ?>" class="btn btn-info btn-lg" style="margin-top: 10px; display: block;"><i class="fa fa-envelope"></i> Contact Seller</a>
-								<?php elseif($seller_id): ?>
-								<a href="login.php" class="btn btn-default btn-lg" style="margin-top: 10px; display: block;"><i class="fa fa-envelope"></i> Login to Message</a>
-								<?php endif; ?>
-		
+									
+									<!-- Seller Statistics - 2 columns per row -->
+									<div class="col-md-8 col-sm-12">
+										<div style="display: flex; flex-wrap: wrap; border-left: 1px solid #eee; padding-left: 15px; height: 100%;">
+											<!-- Row 1 -->
+											<div style="width: 50%; padding: 5px 10px;">
+												<span style="color: #999; font-size: 12px;"><i class="fa fa-star"></i> Ratings</span>
+												<div style="color: #ee4d2d; font-size: 14px; font-weight: 500;"><?php echo formatNumShort($seller_total_ratings); ?></div>
+											</div>
+											<div style="width: 50%; padding: 5px 10px; border-left: 1px solid #eee;">
+												<span style="color: #999; font-size: 12px;"><i class="fa fa-shopping-bag"></i> Products</span>
+												<div style="color: #ee4d2d; font-size: 14px; font-weight: 500;"><?php echo formatNumShort($seller_products); ?></div>
+											</div>
+											<!-- Row 2 -->
+											<div style="width: 50%; padding: 5px 10px;">
+												<span style="color: #999; font-size: 12px;"><i class="fa fa-comments"></i> Response Rate</span>
+												<div style="color: #ee4d2d; font-size: 14px; font-weight: 500;"><?php echo $seller_response_rate; ?>%</div>
+											</div>
+											<div style="width: 50%; padding: 5px 10px; border-left: 1px solid #eee;">
+												<span style="color: #999; font-size: 12px;"><i class="fa fa-clock-o"></i> Response Time</span>
+												<div style="color: #ee4d2d; font-size: 14px; font-weight: 500;"><?php echo $seller_response_time; ?></div>
+											</div>
+											<!-- Row 3 -->
+											<div style="width: 50%; padding: 5px 10px;">
+												<span style="color: #999; font-size: 12px;"><i class="fa fa-calendar"></i> Joined</span>
+												<div style="color: #ee4d2d; font-size: 14px; font-weight: 500;"><?php echo $seller_joined; ?></div>
+											</div>
+											<div style="width: 50%; padding: 5px 10px; border-left: 1px solid #eee;">
+												<span style="color: #999; font-size: 12px;"><i class="fa fa-users"></i> Followers</span>
+												<div style="color: #ee4d2d; font-size: 14px; font-weight: 500;"><?php echo formatNumShort($seller_followers); ?></div>
+											</div>
+										</div>
 									</div>
 								</div>
-								<?php if($shop_banner && file_exists('assets/uploads/'.$shop_banner)): ?>
-								<div class="row" style="margin-top: 20px;">
-									<div class="col-md-12">
-										<img src="assets/uploads/<?php echo $shop_banner; ?>" alt="<?php echo $shop_name; ?> Banner" style="width: 100%; max-height: 200px; object-fit: cover; border-radius: 8px;">
-									</div>
-								</div>
-								<?php endif; ?>
 							</div>
 						</div>
 					</div>

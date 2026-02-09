@@ -124,6 +124,7 @@ class MessageManager {
                        cu.cust_email as customer_email,
                        s.seller_name,
                        s.seller_email,
+                       sh.shop_name,
                        (SELECT COUNT(*) FROM tbl_messages m 
                         WHERE m.conversation_id = c.conversation_id 
                         AND m.is_read = 0 
@@ -134,6 +135,7 @@ class MessageManager {
                 FROM tbl_conversations c
                 LEFT JOIN tbl_customer cu ON c.customer_id = cu.cust_id
                 LEFT JOIN tbl_seller s ON c.seller_id = s.seller_id
+                LEFT JOIN tbl_shop sh ON c.seller_id = sh.seller_id
                 WHERE c.$column = :user_id
                 ORDER BY c.last_message_at DESC
                 LIMIT :limit OFFSET :offset
@@ -169,13 +171,14 @@ class MessageManager {
                 SELECT m.*,
                        CASE 
                            WHEN m.sender_type = 'customer' THEN cu.cust_name
-                           WHEN m.sender_type = 'seller' THEN s.seller_name
+                           WHEN m.sender_type = 'seller' THEN COALESCE(sh.shop_name, s.seller_name)
                            WHEN m.sender_type = 'ai_bot' THEN 'AI Assistant'
                            ELSE 'Admin'
                        END as sender_name
                 FROM tbl_messages m
                 LEFT JOIN tbl_customer cu ON m.sender_type = 'customer' AND m.sender_id = cu.cust_id
                 LEFT JOIN tbl_seller s ON m.sender_type = 'seller' AND m.sender_id = s.seller_id
+                LEFT JOIN tbl_shop sh ON m.sender_type = 'seller' AND m.sender_id = sh.seller_id
                 WHERE m.conversation_id = :conv_id
                 ORDER BY m.created_at ASC
                 LIMIT :limit OFFSET :offset
@@ -279,10 +282,12 @@ class MessageManager {
                        cu.cust_email as customer_email,
                        s.seller_name,
                        s.seller_email,
-                       s.seller_id
+                       s.seller_id,
+                       sh.shop_name
                 FROM tbl_conversations c
                 LEFT JOIN tbl_customer cu ON c.customer_id = cu.cust_id
                 LEFT JOIN tbl_seller s ON c.seller_id = s.seller_id
+                LEFT JOIN tbl_shop sh ON c.seller_id = sh.seller_id
                 WHERE c.conversation_id = ?
             ");
             $stmt->execute([$conversationId]);

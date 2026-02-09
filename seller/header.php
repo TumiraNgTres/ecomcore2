@@ -19,9 +19,23 @@ if(!isset($_SESSION['seller'])) {
 	exit;
 }
 
+// Update seller last_active for online status tracking
+try {
+    $updateActivity = $pdo->prepare("UPDATE tbl_seller SET last_active = NOW() WHERE seller_id = ?");
+    $updateActivity->execute([$_SESSION['seller']['seller_id']]);
+} catch (PDOException $e) {
+    // Silently fail if column doesn't exist yet
+}
+
 // Check if business information is complete (except for logout, business-information, and terms pages)
 $current_page = basename($_SERVER['PHP_SELF']);
 $allowed_pages = array('logout.php', 'business-information.php', 'terms-and-conditions.php', 'profile-edit.php', 'upload-business-document.php');
+
+// Redirect rejected sellers to business-information page
+if(!in_array($current_page, $allowed_pages) && isset($_SESSION['seller']['seller_status']) && $_SESSION['seller']['seller_status'] == 2) {
+    header('location: business-information.php');
+    exit;
+}
 
 // Only redirect if business_info is incomplete AND they haven't chosen to skip it
 if(!in_array($current_page, $allowed_pages) && isset($_SESSION['seller']['business_info_complete']) && $_SESSION['seller']['business_info_complete'] == 0 && !isset($_SESSION['business_info_skipped'])) {
