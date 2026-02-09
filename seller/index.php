@@ -1,4 +1,5 @@
 <?php require_once('header.php'); ?>
+<?php require_once('../inc/SellerPerformanceHelper.php'); ?>
 
 <section class="content-header">
 	<h1>Dashboard</h1>
@@ -162,6 +163,18 @@ $total_today_shipments = $today_shipments['count'] ?? 0;
             <h4><i class="fa fa-warning"></i> No Shop Created Yet!</h4>
             <p>Create your shop to start selling products. <a href="shop.php" class="btn btn-sm btn-primary">Create Shop Now</a></p>
         </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<!-- Seller Performance Score Card -->
+<?php if($shop_exists > 0): ?>
+<div class="row">
+    <div class="col-md-12">
+        <?php 
+        $perfHelper = new SellerPerformanceHelper($pdo);
+        echo $perfHelper->renderPerformanceCard($seller_id);
+        ?>
     </div>
 </div>
 <?php endif; ?>

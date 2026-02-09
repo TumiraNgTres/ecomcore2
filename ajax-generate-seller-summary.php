@@ -17,13 +17,13 @@ if (!isset($_POST['seller_id']) || empty($_POST['seller_id'])) {
 $seller_id = intval($_POST['seller_id']);
 
 try {
-    // Get seller reviews
-    $stmt = $pdo->prepare("SELECT * FROM tbl_seller_reviews WHERE seller_id = ? AND status = 'active' ORDER BY created_at DESC");
+    // Get shop reviews count (only with comments)
+    $stmt = $pdo->prepare("SELECT COUNT(*) FROM tbl_seller_reviews WHERE seller_id = ? AND status = 'active' AND comment IS NOT NULL AND comment != ''");
     $stmt->execute([$seller_id]);
-    $reviews = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $shopReviewCount = $stmt->fetchColumn();
     
-    if (count($reviews) < 3) {
-        echo json_encode(['success' => false, 'message' => 'At least 3 reviews are required to generate a summary']);
+    if ($shopReviewCount < 3) {
+        echo json_encode(['success' => false, 'message' => 'At least 3 shop reviews with comments are required to generate a summary']);
         exit;
     }
     

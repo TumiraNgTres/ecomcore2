@@ -38,6 +38,9 @@ class NotificationManager {
     const TYPE_REGISTRATION_APPROVED = 'registration_approved';
     const TYPE_NEW_MESSAGE = 'new_message';
     const TYPE_MESSAGE_REPLY = 'message_reply';
+    const TYPE_SELLER_COMPLAINT = 'seller_complaint';
+    const TYPE_SELLER_WARNING = 'seller_warning';
+    const TYPE_SELLER_SUSPENDED = 'seller_suspended';
     
     public function __construct($pdo) {
         $this->pdo = $pdo;
@@ -420,6 +423,9 @@ class NotificationManager {
             self::TYPE_REGISTRATION_APPROVED => 'fa-user-check text-success',
             self::TYPE_NEW_MESSAGE => 'fa-envelope text-info',
             self::TYPE_MESSAGE_REPLY => 'fa-reply text-primary',
+            self::TYPE_SELLER_COMPLAINT => 'fa-flag text-danger',
+            self::TYPE_SELLER_WARNING => 'fa-exclamation-triangle text-warning',
+            self::TYPE_SELLER_SUSPENDED => 'fa-ban text-danger',
         ];
         return $icons[$type] ?? 'fa-bell text-primary';
     }
@@ -436,6 +442,83 @@ class NotificationManager {
             "You have a new message from $senderName",
             $recipientType === 'customer' ? 'messages.php?conversation_id=' . $conversationId : 'messages.php?conversation_id=' . $conversationId,
             $conversationId
+        );
+    }
+    
+    /**
+     * Notify admin about new seller complaint
+     */
+    public function notifyAdminSellerComplaint($customerId, $customerName, $sellerId, $sellerName, $complaintId, $complaintType, $complaintSubject) {
+        $typeLabel = ucwords(str_replace('_', ' ', $complaintType));
+        return $this->createNotification(
+            'admin',
+            1,
+            self::TYPE_SELLER_COMPLAINT,
+            'New Seller Complaint',
+            "Customer $customerName has filed a complaint against seller: $sellerName. Type: $typeLabel. Subject: $complaintSubject",
+            "seller-complaint-view.php?id=$complaintId",
+            $complaintId
+        );
+    }
+    
+    /**
+     * Notify seller about warning issued
+     */
+    public function notifySellerWarning($sellerId, $reason, $complaintId = null) {
+        return $this->createNotification(
+            'seller',
+            $sellerId,
+            self::TYPE_SELLER_WARNING,
+            'Account Warning',
+            "A warning has been issued to your account. Reason: $reason. Please review our policies to avoid further action.",
+            "index.php",
+            $complaintId
+        );
+    }
+    
+    /**
+     * Notify seller about account suspension
+     */
+    public function notifySellerSuspended($sellerId, $reason, $complaintId = null) {
+        return $this->createNotification(
+            'seller',
+            $sellerId,
+            self::TYPE_SELLER_SUSPENDED,
+            'Account Suspended',
+            "Your seller account has been suspended. Reason: $reason. Please contact support for more information.",
+            "index.php",
+            $complaintId
+        );
+    }
+    
+    /**
+     * Notify customer about complaint status update
+     */
+    public function notifyCustomerComplaintUpdate($customerId, $complaintId, $status, $actionTaken = null) {
+        $statusLabels = [
+            'under_review' => 'is now under review',
+            'resolved' => 'has been resolved',
+            'dismissed' => 'has been dismissed'
+        ];
+        $statusText = $statusLabels[$status] ?? 'has been updated';
+        
+        $message = "Your complaint #$complaintId $statusText.";
+        if ($actionTaken && $actionTaken !== 'none') {
+            $actionLabels = [
+                'warning_issued' => 'A warning has been issued to the seller.',
+                'seller_suspended' => 'The seller has been suspended.'
+            ];
+            $message .= ' ' . ($actionLabels[$actionTaken] ?? '');
+        }
+        
+        return $this->createNotification(
+            'customer',
+            $customerId,
+            self::TYPE_SELLER_COMPLAINT,
+            'Complaint Update',
+            $message,
+            "customer-complaints.php",
+            $complaintId
         );
     }
 }

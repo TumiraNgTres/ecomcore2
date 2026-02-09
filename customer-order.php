@@ -644,18 +644,32 @@ if(isset($_SESSION['order_flash_error'])) {
                                                     <?php endif; ?>
                                                 </div>
                                                 <div class="order-products">
-                                                    <?php foreach ($group['items'] as $item): ?>
+                                                    <?php foreach ($group['items'] as $item): 
+                                                        // Check if this product has been reviewed for this order
+                                                        $productReviewCheck = $pdo->prepare("SELECT rt_id FROM tbl_rating WHERE p_id = ? AND cust_id = ? AND order_id = ?");
+                                                        $productReviewCheck->execute([$item['product_id'], $_SESSION['customer']['cust_id'], $item['id']]);
+                                                        $hasProductReview = $productReviewCheck->fetch();
+                                                    ?>
                                                         <div class="product-item">
                                                             <a href="product.php?id=<?php echo $item['product_id']; ?>" style="text-decoration:none;">
                                                                 <img src="<?php echo get_cart_photo($item['p_featured_photo']); ?>" alt="<?php echo htmlspecialchars($item['product_name']); ?>" style="cursor:pointer;transition:opacity 0.2s;" onmouseover="this.style.opacity='0.8'" onmouseout="this.style.opacity='1'">
                                                             </a>
-                                                            <div>
+                                                            <div style="flex: 1;">
                                                                 <p><a href="product.php?id=<?php echo $item['product_id']; ?>" style="color:#333;text-decoration:none;"><strong><?php echo htmlspecialchars($item['product_name']); ?></strong></a></p>
                                                                 <p class="text-muted-small">
                                                                     Size: <?php echo $item['size'] ? htmlspecialchars($item['size']) : 'N/A'; ?> |
                                                                     Color: <?php echo $item['color'] ? htmlspecialchars($item['color']) : 'N/A'; ?>
                                                                 </p>
                                                                 <p>Qty: <?php echo $item['quantity']; ?> x P<?php echo number_format($item['unit_price'], 2); ?></p>
+                                                                <?php if($current_tab === 'completed' || $order['delivery_status'] === 'Delivered'): ?>
+                                                                    <?php if(!$hasProductReview): ?>
+                                                                        <a href="customer-product-review.php?order_id=<?php echo $item['id']; ?>&product_id=<?php echo $item['product_id']; ?>" class="btn btn-warning btn-xs" style="margin-top: 5px;">
+                                                                            <i class="fa fa-star"></i> Rate Product
+                                                                        </a>
+                                                                    <?php else: ?>
+                                                                        <span class="btn btn-default btn-xs disabled" style="margin-top: 5px;"><i class="fa fa-check"></i> Reviewed</span>
+                                                                    <?php endif; ?>
+                                                                <?php endif; ?>
                                                             </div>
                                                         </div>
                                                     <?php endforeach; ?>

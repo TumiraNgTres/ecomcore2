@@ -1,4 +1,5 @@
 <?php require_once('header.php'); ?>
+<?php require_once('inc/SellerPerformanceHelper.php'); ?>
 
 <?php
 if(!isset($_REQUEST['slug'])) {
@@ -207,7 +208,13 @@ function formatNumber($num) {
                                         </div>
                                     <?php endif; ?>
                                     <div style="margin-left: 12px; color: #fff;">
-                                        <h3 style="margin: 0 0 4px 0; font-size: 18px; font-weight: bold; text-shadow: 0 1px 3px rgba(0,0,0,0.3);"><?php echo htmlspecialchars($shop_name); ?></h3>
+                                        <h3 style="margin: 0 0 4px 0; font-size: 18px; font-weight: bold; text-shadow: 0 1px 3px rgba(0,0,0,0.3);">
+                                            <?php echo htmlspecialchars($shop_name); ?>
+                                            <?php 
+                                            $perfHelper = new SellerPerformanceHelper($pdo);
+                                            echo $perfHelper->renderBadge($seller_id, 'small');
+                                            ?>
+                                        </h3>
                                         <span style="font-size: 12px;">
                                             <?php if($seller_is_online): ?>
                                                 <i class="fa fa-circle" style="color: #4cff4c; font-size: 8px;"></i> <span style="color: #4cff4c;">Online</span>

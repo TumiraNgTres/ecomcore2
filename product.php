@@ -1,5 +1,6 @@
 <?php require_once('header.php'); ?>
 <?php require_once('seller/inc/cart-tracking.php'); ?>
+<?php require_once('inc/SellerPerformanceHelper.php'); ?>
 
 <?php
 if(!isset($_REQUEST['id'])) {
@@ -631,7 +632,13 @@ if($success_message1 != '') {
 											</div>
 										<?php endif; ?>
 										<div style="margin-left: 15px;">
-											<h4 style="margin: 0 0 5px 0; color: #333;"><?php echo htmlspecialchars($shop_name); ?></h4>
+											<h4 style="margin: 0 0 5px 0; color: #333;">
+												<?php echo htmlspecialchars($shop_name); ?>
+												<?php 
+												$perfHelper = new SellerPerformanceHelper($pdo);
+												echo $perfHelper->renderBadge($seller_id, 'small');
+												?>
+											</h4>
 											<span style="font-size: 12px;">
 												<?php if($seller_is_online): ?>
 													<i class="fa fa-circle" style="color: #27ae60; font-size: 8px;"></i> <span style="color: #27ae60;">Online</span>
@@ -764,14 +771,25 @@ if($success_message1 != '') {
                                             $aiSummary = $aiSummarizer->getProductSummary($_REQUEST['id']);
                                             
                                             if ($aiSummary) {
+                                                // Count reviews with comments for AI summary
+                                                $commentCountStmt = $pdo->prepare("SELECT COUNT(*) FROM tbl_rating WHERE p_id = ? AND (status IS NULL OR status = 'active') AND comment IS NOT NULL AND comment != ''");
+                                                $commentCountStmt->execute([$_REQUEST['id']]);
+                                                $reviewsWithComments = $commentCountStmt->fetchColumn();
                                                 ?>
-                                                <div class="ai-summary-card" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 15px; padding: 25px; margin-bottom: 30px; box-shadow: 0 10px 30px rgba(0,0,0,0.15); color: white;">
-                                                    <div style="display: flex; align-items: center; margin-bottom: 20px;">
+                                                <div class="ai-summary-card" id="aiSummaryCard" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 15px; padding: 25px; margin-bottom: 30px; box-shadow: 0 10px 30px rgba(0,0,0,0.15); color: white;">
+                                                    <div style="display: flex; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 10px;">
                                                         <i class="fa fa-robot" style="font-size: 28px; margin-right: 12px;"></i>
                                                         <h3 style="margin: 0; font-weight: 600;">AI-Powered Review Analysis</h3>
                                                         <span style="margin-left: auto; background: rgba(255,255,255,0.2); padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 500;">
-                                                            <i class="fa fa-users"></i> <?php echo $total; ?> Reviews Analyzed
+                                                            <i class="fa fa-comment"></i> <?php echo $reviewsWithComments; ?> Reviews with Comments
                                                         </span>
+                                                        <?php if ($reviewsWithComments >= 3): ?>
+                                                        <button type="button" id="generateProductSummaryBtn" 
+                                                                style="background: rgba(255,255,255,0.2); color: #fff; border: 1px solid rgba(255,255,255,0.4); border-radius: 20px; padding: 5px 15px; font-size: 12px; cursor: pointer;"
+                                                                data-product-id="<?php echo $_REQUEST['id']; ?>">
+                                                            <i class="fa fa-refresh"></i> Generate
+                                                        </button>
+                                                        <?php endif; ?>
                                                     </div>
                                                     
                                                     <!-- Sentiment Badge -->
@@ -854,86 +872,100 @@ if($success_message1 != '') {
                                             $result = $statement->fetchAll(PDO::FETCH_ASSOC);
                                             foreach ($result as $row) {
                                                 $j++;
+                                                // Get review media if exists
+                                                $mediaStmt = $pdo->prepare("SELECT * FROM tbl_rating_media WHERE rating_id = ?");
+                                                $mediaStmt->execute([$row['rt_id']]);
+                                                $reviewMedia = $mediaStmt->fetchAll(PDO::FETCH_ASSOC);
                                                 ?>
-                                                <div class="mb_10"><b><u><?php echo LANG_VALUE_64; ?> <?php echo $j; ?></u></b></div>
-                                                <table class="table table-bordered">
-                                                    <tr>
-                                                        <th style="width:170px;"><?php echo LANG_VALUE_75; ?></th>
-                                                        <td><?php echo $row['cust_name']; ?></td>
-                                                    </tr>
-                                                    <tr>
-                                                        <th><?php echo LANG_VALUE_76; ?></th>
-                                                        <td><?php echo $row['comment']; ?></td>
-                                                    </tr>
-                                                    <tr>
-                                                        <th><?php echo LANG_VALUE_78; ?></th>
-                                                        <td>
-                                                            <div class="rating">
-                                                                <?php
-                                                                for($i=1;$i<=5;$i++) {
-                                                                    ?>
+                                                <div class="review-card" style="background: #f9f9f9; border-radius: 8px; padding: 20px; margin-bottom: 20px;">
+                                                    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px;">
+                                                        <div>
+                                                            <strong style="font-size: 16px;"><?php echo htmlspecialchars($row['cust_name']); ?></strong>
+                                                            <?php if(isset($row['order_id']) && $row['order_id']): ?>
+                                                                <span style="background: #e8f5e9; color: #2e7d32; font-size: 11px; padding: 2px 8px; border-radius: 10px; margin-left: 8px;">
+                                                                    <i class="fa fa-check-circle"></i> Verified Purchase
+                                                                </span>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                        <div style="text-align: right;">
+                                                            <div class="rating" style="color: #ffc107;">
+                                                                <?php for($i=1;$i<=5;$i++): ?>
                                                                     <?php if($i>$row['rating']): ?>
                                                                         <i class="fa fa-star-o"></i>
                                                                     <?php else: ?>
                                                                         <i class="fa fa-star"></i>
                                                                     <?php endif; ?>
-                                                                    <?php
-                                                                }
-                                                                ?>
+                                                                <?php endfor; ?>
                                                             </div>
-                                                        </td>
-                                                    </tr>
-                                                </table>
+                                                            <?php if(isset($row['shop_rating']) && $row['shop_rating']): ?>
+                                                                <div style="font-size: 12px; color: #666; margin-top: 5px;">
+                                                                    <i class="fa fa-store"></i> Shop: 
+                                                                    <?php for($i=1;$i<=5;$i++): ?>
+                                                                        <?php if($i>$row['shop_rating']): ?>
+                                                                            <i class="fa fa-star-o" style="font-size: 10px;"></i>
+                                                                        <?php else: ?>
+                                                                            <i class="fa fa-star" style="font-size: 10px; color: #f57224;"></i>
+                                                                        <?php endif; ?>
+                                                                    <?php endfor; ?>
+                                                                </div>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                    </div>
+                                                    
+                                                    <?php if($row['comment']): ?>
+                                                        <p style="margin: 0 0 15px 0; color: #333; line-height: 1.6;"><?php echo nl2br(htmlspecialchars($row['comment'])); ?></p>
+                                                    <?php endif; ?>
+                                                    
+                                                    <?php if(!empty($reviewMedia)): ?>
+                                                        <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px;">
+                                                            <?php foreach($reviewMedia as $media): ?>
+                                                                <?php if($media['media_type'] === 'image'): ?>
+                                                                    <a href="assets/uploads/review_media/<?php echo $media['media_path']; ?>" class="popup">
+                                                                        <img src="assets/uploads/review_media/<?php echo $media['media_path']; ?>" 
+                                                                             style="width: 80px; height: 80px; object-fit: cover; border-radius: 6px; border: 1px solid #ddd;">
+                                                                    </a>
+                                                                <?php elseif($media['media_type'] === 'video'): ?>
+                                                                    <video controls style="max-width: 200px; border-radius: 6px;">
+                                                                        <source src="assets/uploads/review_media/<?php echo $media['media_path']; ?>" type="video/mp4">
+                                                                    </video>
+                                                                <?php endif; ?>
+                                                            <?php endforeach; ?>
+                                                        </div>
+                                                    <?php endif; ?>
+                                                    
+                                                    <?php if(isset($row['created_at']) && $row['created_at']): ?>
+                                                        <div style="font-size: 12px; color: #999; margin-top: 10px;">
+                                                            <i class="fa fa-clock-o"></i> <?php echo date('M d, Y', strtotime($row['created_at'])); ?>
+                                                        </div>
+                                                    <?php endif; ?>
+                                                </div>
                                                 <?php
                                             }
                                         } else {
-                                            echo LANG_VALUE_74;
+                                            echo '<p style="color: #666;">' . LANG_VALUE_74 . '</p>';
                                         }
                                         ?>
                                         
                                         <h2><?php echo LANG_VALUE_65; ?></h2>
-                                        <?php
-                                        if($error_message != '') {
-                                            echo "<script>alert('".$error_message."')</script>";
-                                        }
-                                        if($success_message != '') {
-                                            echo "<script>alert('".$success_message."')</script>";
-                                        }
-                                        ?>
-                                        <?php if(isset($_SESSION['customer'])): ?>
-
-                                            <?php
-                                            $statement = $pdo->prepare("SELECT * 
-                                                                FROM tbl_rating
-                                                                WHERE p_id=? AND cust_id=?");
-                                            $statement->execute(array($_REQUEST['id'],$_SESSION['customer']['cust_id']));
-                                            $total = $statement->rowCount();
-                                            ?>
-                                            <?php if($total==0): ?>
-                                            <form action="" method="post">
-                                            <div class="rating-section">
-                                                <input type="radio" name="rating" class="rating" value="1" checked>
-                                                <input type="radio" name="rating" class="rating" value="2" checked>
-                                                <input type="radio" name="rating" class="rating" value="3" checked>
-                                                <input type="radio" name="rating" class="rating" value="4" checked>
-                                                <input type="radio" name="rating" class="rating" value="5" checked>
-                                            </div>                                            
-                                            <div class="form-group">
-                                                <textarea name="comment" class="form-control" cols="30" rows="10" placeholder="Write your comment (optional)" style="height:100px;"></textarea>
-                                            </div>
-                                            <input type="submit" class="btn btn-default" name="form_review" value="<?php echo LANG_VALUE_67; ?>">
-                                            </form>
+                                        
+                                        <!-- Review from completed orders message -->
+                                        <div style="background: linear-gradient(135deg, #fff8e1 0%, #ffecb3 100%); border-radius: 10px; padding: 25px; border-left: 4px solid #f57224;">
+                                            <h4 style="margin: 0 0 10px 0; color: #f57224;">
+                                                <i class="fa fa-star"></i> Want to review this product?
+                                            </h4>
+                                            <p style="margin: 0 0 15px 0; color: #666;">
+                                                To ensure authentic reviews, you can rate this product after purchasing and receiving it.
+                                            </p>
+                                            <?php if(isset($_SESSION['customer'])): ?>
+                                                <a href="customer-order.php?type=completed" class="btn btn-primary">
+                                                    <i class="fa fa-shopping-bag"></i> Go to My Completed Orders
+                                                </a>
                                             <?php else: ?>
-                                                <span style="color:red;"><?php echo LANG_VALUE_68; ?></span>
+                                                <p style="margin: 0;">
+                                                    <a href="login.php" style="color: #f57224; text-decoration: underline;">Login</a> to view your orders and submit reviews.
+                                                </p>
                                             <?php endif; ?>
-
-
-                                        <?php else: ?>
-                                            <p class="error">
-												<?php echo LANG_VALUE_69; ?> <br>
-												<a href="login.php" style="color:red;text-decoration: underline;"><?php echo LANG_VALUE_9; ?></a>
-											</p>
-                                        <?php endif; ?>                         
+                                        </div>
                                     </div>
 
 								</div>
@@ -1066,5 +1098,48 @@ if($success_message1 != '') {
         </div>
     </div>
 </div>
+
+<!-- Generate Product AI Summary Script -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const generateBtn = document.getElementById('generateProductSummaryBtn');
+    if (generateBtn) {
+        generateBtn.addEventListener('click', function() {
+            const productId = this.dataset.productId;
+            const btn = this;
+            const originalHtml = btn.innerHTML;
+            
+            // Show loading state
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Generating...';
+            
+            fetch('ajax-generate-product-summary.php', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: 'product_id=' + productId
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert('AI summary generated successfully! The page will refresh.');
+                    location.reload();
+                } else {
+                    alert(data.message || 'Failed to generate summary');
+                    btn.disabled = false;
+                    btn.innerHTML = originalHtml;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('An error occurred while generating the summary');
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+            });
+        });
+    }
+});
+</script>
 
 <?php require_once('footer.php'); ?>

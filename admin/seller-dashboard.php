@@ -1,4 +1,5 @@
 <?php require_once('header.php'); ?>
+<?php require_once('../inc/SellerPerformanceHelper.php'); ?>
 
 <?php
 // Filters: default last 90 days, allow override via GET.
@@ -182,6 +183,7 @@ $sellers = $sellerStmt->fetchAll(PDO::FETCH_ASSOC);
                                 <th>#</th>
                                 <th>Seller</th>
                                 <th>Status</th>
+                                <th>Performance</th>
                                 <th>Gross Sales</th>
                                 <th>Orders</th>
                                 <th>Items Sold</th>
@@ -192,7 +194,10 @@ $sellers = $sellerStmt->fetchAll(PDO::FETCH_ASSOC);
                             </tr>
                         </thead>
                         <tbody>
-                            <?php $i = 0; foreach ($sellers as $seller): $i++; 
+                            <?php 
+                            $perfHelper = new SellerPerformanceHelper($pdo); // Create once before loop
+                            $i = 0; 
+                            foreach ($sellers as $seller): $i++; 
                                 $avg = ($seller['orders_count'] ?: 0) > 0 ? ($seller['gross_sales'] / $seller['orders_count']) : 0;
                                 $trendText = '—';
                                 if ($seller['gross_90'] > 0) {
@@ -213,6 +218,15 @@ $sellers = $sellerStmt->fetchAll(PDO::FETCH_ASSOC);
                                     <?php else: ?>
                                         <span class="label label-warning">Pending</span>
                                     <?php endif; ?>
+                                </td>
+                                <td>
+                                    <?php 
+                                    $score = $perfHelper->calculatePerformanceScore($seller['seller_id']);
+                                    $badge = $perfHelper->getPerformanceBadge($score);
+                                    ?>
+                                    <span class="label" style="background: <?php echo $badge['bg']; ?>; color: #fff;" title="Performance Score: <?php echo $score; ?>%">
+                                        <i class="fa <?php echo $badge['icon']; ?>"></i> <?php echo $badge['name']; ?> (<?php echo $score; ?>%)
+                                    </span>
                                 </td>
                                 <td>P<?php echo number_format($seller['gross_sales'], 2); ?></td>
                                 <td><?php echo $seller['orders_count']; ?></td>

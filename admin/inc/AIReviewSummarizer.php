@@ -56,26 +56,32 @@ class AIReviewSummarizer {
      */
     private function getReviews($entityType, $entityId) {
         if ($entityType === 'product') {
+            // For products, only get product reviews with comments
             $stmt = $this->pdo->prepare("
-                SELECT r.rating, r.comment, c.cust_name 
+                SELECT r.rating, r.comment, c.cust_name, 'product' as review_type, NULL as product_name
                 FROM tbl_rating r
                 LEFT JOIN tbl_customer c ON r.cust_id = c.cust_id
                 WHERE r.p_id = ? AND (r.status IS NULL OR r.status = 'active')
+                    AND r.comment IS NOT NULL AND r.comment != ''
                 ORDER BY r.rating_id DESC
                 LIMIT 50
             ");
+            $stmt->execute([$entityId]);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } else {
+            // For sellers, only get SHOP reviews with comments from tbl_seller_reviews
             $stmt = $this->pdo->prepare("
-                SELECT r.rating, r.comment, c.cust_name 
+                SELECT r.rating, r.comment, c.cust_name, 'shop' as review_type, NULL as product_name
                 FROM tbl_seller_reviews r
                 LEFT JOIN tbl_customer c ON r.cust_id = c.cust_id
                 WHERE r.seller_id = ? AND r.status = 'active'
+                    AND r.comment IS NOT NULL AND r.comment != ''
                 ORDER BY r.review_id DESC
                 LIMIT 50
             ");
+            $stmt->execute([$entityId]);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
         }
-        $stmt->execute([$entityId]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
     
     /**
@@ -102,20 +108,38 @@ class AIReviewSummarizer {
             $reviewText .= "---\n";
         }
         
-        $entityLabel = $entityType === 'product' ? 'product' : 'seller';
-        
-        $systemPrompt = "You are a review analyst. Analyze the following {$entityLabel} reviews and provide:
-1. Overall sentiment (positive, mixed, or negative)
-2. Top 2-3 things customers appreciate (pros)
-3. Top 1-2 concerns or areas for improvement (cons), if any
+        // Create specific prompts for each type
+        if ($entityType === 'seller') {
+            $systemPrompt = "You are a review analyst for an e-commerce platform. Analyze the following SHOP reviews about a seller's service, communication, and overall shopping experience.
+
+Provide an analysis based on customer feedback about:
+- Seller communication and responsiveness
+- Shipping and delivery experience
+- Overall customer satisfaction with the shop
 
 Respond in JSON format:
 {
     \"sentiment\": \"positive|mixed|negative\",
-    \"summary\": \"A brief 1-2 sentence summary\",
-    \"pros\": [\"pro1\", \"pro2\"],
-    \"cons\": [\"con1\"]
+    \"summary\": \"A comprehensive 2-3 sentence summary about the shop's service quality based on customer comments\",
+    \"pros\": [\"Top 2-3 things customers love about this shop's service\"],
+    \"cons\": [\"Top 1-2 areas for improvement, if any\"]
 }";
+        } else {
+            $systemPrompt = "You are a review analyst. Analyze the following PRODUCT reviews and provide insights about the product quality based on customer comments.
+
+Provide an analysis covering:
+- Product quality and value
+- Customer satisfaction with the item
+- Any common feedback themes
+
+Respond in JSON format:
+{
+    \"sentiment\": \"positive|mixed|negative\",
+    \"summary\": \"A brief 1-2 sentence summary about the product based on customer comments\",
+    \"pros\": [\"Top 2-3 things customers appreciate about this product\"],
+    \"cons\": [\"Top 1-2 concerns or issues mentioned, if any\"]
+}";
+        }
         
         if ($provider === 'gemini') {
             return $this->callGeminiForReview($apiKey, $systemPrompt, $reviewText, $reviews);
