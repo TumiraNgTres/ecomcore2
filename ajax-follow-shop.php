@@ -4,6 +4,7 @@
  */
 session_start();
 require_once('admin/inc/config.php');
+require_once('seller/inc/seller-customer-helper.php');
 
 header('Content-Type: application/json');
 
@@ -20,6 +21,12 @@ $sellerId = isset($_POST['seller_id']) ? (int)$_POST['seller_id'] : 0;
 
 if (!$shopId || !$sellerId) {
     echo json_encode(['success' => false, 'message' => 'Invalid shop information']);
+    exit;
+}
+
+// Check if customer is trying to follow their own shop
+if (isCustomerLinkedToSeller($pdo, $customerId, $sellerId)) {
+    echo json_encode(['success' => false, 'message' => 'You cannot follow your own shop']);
     exit;
 }
 

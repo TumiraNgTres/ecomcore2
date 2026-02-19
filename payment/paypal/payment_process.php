@@ -52,6 +52,15 @@ if (!isset($_POST["txn_id"]) && !isset($_POST["txn_type"])){
 	// Append querystring with custom field
 	//$querystring .= "&custom=".USERID;
 
+	// Get voucher info from SESSION
+    $voucher_id = null;
+    $voucher_discount = 0;
+    
+    if(isset($_SESSION['applied_voucher'])) {
+        $voucher_id = $_SESSION['applied_voucher']['voucher_id'];
+        $voucher_discount = $_SESSION['applied_voucher']['discount_amount'];
+    }
+
 	$statement = $pdo->prepare("INSERT INTO tbl_payment (
 						customer_id,
 						customer_name,
@@ -70,9 +79,11 @@ if (!isset($_POST["txn_id"]) && !isset($_POST["txn_type"])){
                         cancellation_reason,
                         delivery_status,
                         delivery_confirmed_at,
-						payment_id
+						payment_id,
+                        voucher_id,
+                        voucher_discount
 						) 
-						VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+						VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
 	$sql = $statement->execute(array(
 						$_SESSION['customer']['cust_id'],
 						$_SESSION['customer']['cust_name'],
@@ -91,8 +102,38 @@ if (!isset($_POST["txn_id"]) && !isset($_POST["txn_type"])){
                         null,
                         'Pending',
                         null,
-						$item_number
+						$item_number,
+                        $voucher_id,
+                        $voucher_discount
 					));
+
+    // Update voucher usage if voucher was applied
+    if($voucher_id && $sql) {
+        try {
+            // Update voucher used_count
+            $stmt = $pdo->prepare("UPDATE tbl_vouchers SET used_count = used_count + 1 WHERE voucher_id = ?");
+            $stmt->execute([$voucher_id]);
+            
+            // Update customer voucher times_used
+            $stmt = $pdo->prepare("UPDATE tbl_customer_vouchers SET times_used = times_used + 1 WHERE cust_id = ? AND voucher_id = ?");
+            $stmt->execute([$_SESSION['customer']['cust_id'], $voucher_id]);
+            
+            // Record voucher redemption
+            $stmt = $pdo->prepare("INSERT INTO tbl_voucher_redemptions (voucher_id, cust_id, payment_id, discount_amount, redeemed_at) VALUES (?, ?, ?, ?, NOW())");
+            $stmt->execute([$voucher_id, $_SESSION['customer']['cust_id'], $item_number, $voucher_discount]);
+            
+            // Clear applied voucher from session
+            unset($_SESSION['applied_voucher']);
+        } catch(PDOException $e) {
+            error_log('Voucher usage tracking error: ' . $e->getMessage());
+        }
+    }
+
+	if($sql){
+		// Redirect to paypal
+		header('Location: ' . $paypal_url . $querystring);
+		exit();
+	}
 
 	$i=0;
     foreach($_SESSION['cart_p_id'] as $key => $value) 

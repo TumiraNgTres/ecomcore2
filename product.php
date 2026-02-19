@@ -1,6 +1,7 @@
 <?php require_once('header.php'); ?>
 <?php require_once('seller/inc/cart-tracking.php'); ?>
 <?php require_once('inc/SellerPerformanceHelper.php'); ?>
+<?php require_once('seller/inc/seller-customer-helper.php'); ?>
 
 <?php
 if(!isset($_REQUEST['id'])) {
@@ -55,6 +56,12 @@ foreach($result as $row) {
     $shop_banner = $row['shop_banner'];
     $shop_slug = $row['shop_slug'];
     $shop_description = $row['shop_description'];
+}
+
+// Check if current customer is the seller of this product (prevent self-buying)
+$is_own_product = false;
+if (isset($_SESSION['customer']) && $seller_id) {
+    $is_own_product = isCustomerLinkedToSeller($pdo, $_SESSION['customer']['cust_id'], $seller_id);
 }
 
 // Getting all categories name for breadcrumb
@@ -141,19 +148,23 @@ if($tot_rating == 0) {
 }
 
 if(isset($_POST['form_add_to_cart']) || isset($_POST['form_buy_now'])) {
-
-	// getting the currect stock of this product
-	$statement = $pdo->prepare("SELECT * FROM tbl_product WHERE p_id=?");
-	$statement->execute(array($_REQUEST['id']));
-	$result = $statement->fetchAll(PDO::FETCH_ASSOC);							
-	foreach ($result as $row) {
-		$current_p_qty = $row['p_qty'];
-	}
-	if($_POST['p_qty'] > $current_p_qty):
-		$temp_msg = 'Sorry! There are only '.$current_p_qty.' item(s) in stock';
-		?>
-		<script type="text/javascript">alert('<?php echo $temp_msg; ?>');</script>
-		<?php
+    
+    // Check if trying to buy own product
+    if ($is_own_product) {
+        $error_message1 = 'You cannot purchase your own products.';
+    } else {
+        // getting the currect stock of this product
+        $statement = $pdo->prepare("SELECT * FROM tbl_product WHERE p_id=?");
+        $statement->execute(array($_REQUEST['id']));
+        $result = $statement->fetchAll(PDO::FETCH_ASSOC);							
+        foreach ($result as $row) {
+            $current_p_qty = $row['p_qty'];
+        }
+        if($_POST['p_qty'] > $current_p_qty):
+            $temp_msg = 'Sorry! There are only '.$current_p_qty.' item(s) in stock';
+            ?>
+            <script type="text/javascript">alert('<?php echo $temp_msg; ?>');</script>
+            <?php
 	else:
     if(isset($_SESSION['cart_p_id']))
     {
@@ -323,6 +334,7 @@ if(isset($_POST['form_add_to_cart']) || isset($_POST['form_buy_now'])) {
         }
     }
 	endif;
+    } // end if (!$is_own_product)
 }
 ?>
 
@@ -694,6 +706,97 @@ if($success_message1 != '') {
 						</div>
 					</div>
 					<?php endif; ?>
+
+					<!-- Shop Vouchers Section -->
+					<?php if($seller_id):
+					// Get active vouchers from this seller
+					$now = date('Y-m-d H:i:s');
+					$stmt = $pdo->prepare("SELECT v.*, 
+					                       (SELECT COUNT(*) FROM tbl_customer_vouchers cv 
+					                        WHERE cv.voucher_id = v.voucher_id AND cv.cust_id = ?) as is_claimed
+					                       FROM tbl_vouchers v 
+					                       WHERE v.seller_id = ? 
+					                       AND v.is_active = 1 
+					                       AND v.start_date <= ? 
+					                       AND v.end_date >= ?
+					                       AND (v.usage_limit IS NULL OR v.used_count < v.usage_limit)
+					                       AND (v.applies_to = 'all_products' 
+					                            OR (v.applies_to = 'specific_products' AND JSON_CONTAINS(v.product_ids, ?)))
+					                       ORDER BY v.discount_value DESC
+					                       LIMIT 5");
+				$cust_id = isset($_SESSION['customer']['cust_id']) ? $_SESSION['customer']['cust_id'] : 0;
+					$stmt->execute([$cust_id, $seller_id, $now, $now, json_encode(strval($_REQUEST['id']))]);
+					$vouchers = $stmt->fetchAll(PDO::FETCH_ASSOC);
+					
+					// Check if customer is the owner of this shop (seller-customer link)
+					$is_own_shop = false;
+					if($cust_id > 0) {
+					    $stmt_own = $pdo->prepare("SELECT seller_id FROM tbl_seller WHERE customer_id = ?");
+					    $stmt_own->execute([$cust_id]);
+					    $linked_seller = $stmt_own->fetch(PDO::FETCH_ASSOC);
+					    if($linked_seller && $linked_seller['seller_id'] == $seller_id) {
+					        $is_own_shop = true;
+					    }
+					}
+					
+					if(count($vouchers) > 0 && !$is_own_shop):
+					?>
+					<div class="row" style="margin-top: 20px;">
+						<div class="col-md-12">
+							<div style="background: linear-gradient(135deg, #fff5f5 0%, #fff 100%); border: 1px solid #ffcdd2; border-radius: 8px; padding: 15px;">
+								<h4 style="margin: 0 0 15px 0; color: #e53935; font-size: 16px;">
+									<i class="fa fa-ticket"></i> Shop Vouchers
+								</h4>
+								<div class="voucher-list">
+									<?php foreach($vouchers as $voucher): 
+									$discount_text = $voucher['discount_type'] == 'percentage' 
+										? number_format($voucher['discount_value'], 0) . '% OFF'
+										: '₱' . number_format($voucher['discount_value'], 0) . ' OFF';
+									?>
+									<div class="voucher-item" style="display: flex; align-items: center; justify-content: space-between; background: #fff; border: 1px dashed #e53935; border-radius: 6px; padding: 12px 15px; margin-bottom: 10px;">
+										<div style="flex: 1;">
+											<div style="display: flex; align-items: center; gap: 10px;">
+												<span style="background: #e53935; color: #fff; padding: 4px 10px; border-radius: 4px; font-weight: bold; font-size: 14px;">
+													<?php echo $discount_text; ?>
+												</span>
+												<span style="font-weight: 500; color: #333;"><?php echo htmlspecialchars($voucher['voucher_name']); ?></span>
+											</div>
+											<div style="margin-top: 5px; font-size: 12px; color: #666;">
+												<?php if($voucher['min_purchase'] > 0): ?>
+													Min. spend ₱<?php echo number_format($voucher['min_purchase'], 0); ?>
+												<?php else: ?>
+													No minimum spend
+												<?php endif; ?>
+												<?php if($voucher['discount_type'] == 'percentage' && $voucher['max_discount']): ?>
+													• Capped at ₱<?php echo number_format($voucher['max_discount'], 0); ?>
+												<?php endif; ?>
+												• Valid until <?php echo date('M d', strtotime($voucher['end_date'])); ?>
+											</div>
+										</div>
+										<div>
+											<?php if($voucher['is_claimed']): ?>
+												<button class="btn btn-sm" style="background: #4caf50; color: #fff; border: none; cursor: default;" disabled>
+													<i class="fa fa-check"></i> Claimed
+												</button>
+											<?php else: ?>
+												<button class="btn btn-sm btn-claim-voucher" 
+												        data-voucher-id="<?php echo $voucher['voucher_id']; ?>"
+												        style="background: #e53935; color: #fff; border: none;">
+													<i class="fa fa-hand-pointer-o"></i> Claim
+												</button>
+											<?php endif; ?>
+										</div>
+									</div>
+									<?php endforeach; ?>
+								</div>
+								<div style="font-size: 12px; color: #888; margin-top: 10px;">
+									<i class="fa fa-info-circle"></i> Claim vouchers and use them at checkout
+								</div>
+							</div>
+						</div>
+					</div>
+					<?php endif; // vouchers count ?>
+					<?php endif; // seller_id ?>
 
 					<div class="row">
 						<div class="col-md-12">
@@ -1142,4 +1245,58 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
+<!-- Voucher Claim Script -->
+<script>
+$(document).ready(function() {
+    $('.btn-claim-voucher').on('click', function() {
+        var btn = $(this);
+        var voucherId = btn.data('voucher-id');
+        var originalHtml = btn.html();
+        
+        // Show loading
+        btn.prop('disabled', true);
+        btn.html('<i class="fa fa-spinner fa-spin"></i>');
+        
+        $.ajax({
+            url: 'ajax-claim-voucher.php',
+            type: 'POST',
+            dataType: 'json',
+            data: { voucher_id: voucherId },
+            success: function(response) {
+                if(response.success) {
+                    // Change button to claimed state
+                    btn.removeClass('btn-claim-voucher');
+                    btn.css('background', '#4caf50');
+                    btn.html('<i class="fa fa-check"></i> Claimed');
+                    btn.prop('disabled', true);
+                    
+                    // Show success message
+                    alert(response.message);
+                } else {
+                    if(response.require_login) {
+                        if(confirm('Please login to claim vouchers. Go to login page?')) {
+                            window.location.href = 'login.php';
+                        }
+                    } else if(response.already_claimed) {
+                        btn.css('background', '#4caf50');
+                        btn.html('<i class="fa fa-check"></i> Claimed');
+                        btn.prop('disabled', true);
+                    } else {
+                        alert(response.error);
+                        btn.prop('disabled', false);
+                        btn.html(originalHtml);
+                    }
+                }
+            },
+            error: function() {
+                alert('An error occurred. Please try again.');
+                btn.prop('disabled', false);
+                btn.html(originalHtml);
+            }
+        });
+    });
+});
+</script>
+
 <?php require_once('footer.php'); ?>
+

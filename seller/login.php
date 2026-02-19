@@ -5,6 +5,7 @@ include("inc/config.php");
 include("../admin/inc/CSRF_Protect.php");
 include("../admin/inc/CaptchaVerify.php");
 include("../admin/inc/TwoFactorAuth.php");
+include("inc/seller-customer-helper.php");
 
 $csrf = new CSRF_Protect();
 $twoFA = new TwoFactorAuth($pdo);
@@ -49,6 +50,7 @@ if(isset($_POST['form1'])) {
                     session_regenerate_id(true);
                     $_SESSION['seller'] = $row;
                     $_SESSION['seller_rejected_notice'] = true; // Flag to show notice on business info page
+                    loadLinkedCustomerSession($pdo, $row); // Also set customer session
                     header("location: business-information.php");
                     exit;
                 } else {
@@ -78,6 +80,7 @@ if(isset($_POST['form1'])) {
                             error_log("2FA Email failed, allowing direct login: " . $emailResult['message']);
                             session_regenerate_id(true);
                             $_SESSION['seller'] = $row;
+                            loadLinkedCustomerSession($pdo, $row); // Also set customer session
                             
                             // Check if business information is complete
                             if(isset($row['business_info_complete']) && $row['business_info_complete'] == 0) {
@@ -91,6 +94,7 @@ if(isset($_POST['form1'])) {
                         // 2FA disabled, proceed with normal login
                         session_regenerate_id(true);
                         $_SESSION['seller'] = $row;
+                        loadLinkedCustomerSession($pdo, $row); // Also set customer session
                         
                         // Check if business information is complete
                         if(isset($row['business_info_complete']) && $row['business_info_complete'] == 0) {

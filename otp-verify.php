@@ -2,6 +2,7 @@
 ob_start();
 require_once('header.php');
 require_once('admin/inc/TwoFactorAuth.php');
+require_once(__DIR__ . '/seller/inc/seller-customer-helper.php');
 
 $twoFA = new TwoFactorAuth($pdo);
 $error_message = '';
@@ -28,6 +29,7 @@ if (isset($_POST['verify_otp'])) {
             // OTP verified, complete login
             session_regenerate_id(true);
             $_SESSION['customer'] = $result['userData'];
+            loadLinkedSellerSession($pdo, $result['userData']); // Also set seller session if linked
             header("location: " . BASE_URL . "dashboard.php");
             exit;
         } else {

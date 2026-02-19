@@ -180,13 +180,123 @@ if(!isset($_SESSION['cart_p_id'])) {
                             <td colspan="8" class="total-text"><?php echo LANG_VALUE_84; ?></td>
                             <td class="total-amount">P<?php echo number_format($shipping_cost, 2); ?></td>
                         </tr>
+                        
+                        <!-- Voucher Section -->
+                        <?php
+                        // Get customer's claimed vouchers
+                        $cust_id = $_SESSION['customer']['cust_id'];
+                        $now = date('Y-m-d H:i:s');
+                        
+                        // Get sellers from cart
+                        $cart_seller_ids = [];
+                        if(isset($_SESSION['cart_p_id'])) {
+                            foreach($_SESSION['cart_p_id'] as $p_id) {
+                                $stmt_seller = $pdo->prepare("SELECT seller_id FROM tbl_product WHERE p_id = ?");
+                                $stmt_seller->execute([$p_id]);
+                                $prod = $stmt_seller->fetch(PDO::FETCH_ASSOC);
+                                if($prod && $prod['seller_id']) {
+                                    $cart_seller_ids[] = $prod['seller_id'];
+                                }
+                            }
+                        }
+                        $cart_seller_ids = array_unique($cart_seller_ids);
+                        $seller_ids_str = implode(',', array_map('intval', $cart_seller_ids));
+                        
+                        // Get available vouchers for products in cart
+                        $available_vouchers = [];
+                        $applied_voucher = isset($_SESSION['applied_voucher']) ? $_SESSION['applied_voucher'] : null;
+                        
+                        if(!empty($cart_seller_ids)) {
+                            // Build placeholders for seller IDs (safe parameterized query)
+                            $placeholders = implode(',', array_fill(0, count($cart_seller_ids), '?'));
+                            $query_params = array_merge([$cust_id, $now, $now], array_values($cart_seller_ids));
+                            
+                            $stmt = $pdo->prepare("SELECT v.*, cv.times_used, sh.shop_name, s.seller_name
+                                                   FROM tbl_customer_vouchers cv
+                                                   JOIN tbl_vouchers v ON cv.voucher_id = v.voucher_id
+                                                   LEFT JOIN tbl_seller s ON v.seller_id = s.seller_id
+                                                   LEFT JOIN tbl_shop sh ON v.seller_id = sh.seller_id
+                                                   WHERE cv.cust_id = ?
+                                                   AND v.is_active = 1
+                                                   AND v.start_date <= ?
+                                                   AND v.end_date >= ?
+                                                   AND (v.usage_limit IS NULL OR v.used_count < v.usage_limit)
+                                                   AND cv.times_used < v.usage_limit_per_customer
+                                                   AND v.seller_id IN ($placeholders)
+                                                   ORDER BY v.discount_value DESC");
+                            $stmt->execute($query_params);
+                            $available_vouchers = $stmt->fetchAll(PDO::FETCH_ASSOC);
+                        }
+                        ?>
+                        <tr id="voucher-row">
+                            <td colspan="8" class="total-text">
+                                <i class="fa fa-ticket" style="color: #e53935;"></i> Voucher
+                            </td>
+                            <td>
+                                <?php if(count($available_vouchers) > 0): ?>
+                                    <?php if($applied_voucher): ?>
+                                        <div id="applied-voucher-display">
+                                            <span style="background: #4caf50; color: #fff; padding: 3px 8px; border-radius: 4px; font-size: 12px;">
+                                                <i class="fa fa-check"></i> <?php echo htmlspecialchars($applied_voucher['voucher_code']); ?>
+                                            </span>
+                                            <button type="button" class="btn btn-xs btn-danger" id="remove-voucher-btn" style="margin-left: 5px;">
+                                                <i class="fa fa-times"></i>
+                                            </button>
+                                        </div>
+                                    <?php else: ?>
+                                        <select id="voucher-select" class="form-control" style="min-width: 150px; font-size: 12px;">
+                                            <option value="">Select Voucher</option>
+                                            <?php foreach($available_vouchers as $v): 
+                                                $discount_text = $v['discount_type'] == 'percentage' 
+                                                    ? $v['discount_value'] . '%' 
+                                                    : '₱' . number_format($v['discount_value'], 0);
+                                                $shop = $v['shop_name'] ?: $v['seller_name'];
+                                            ?>
+                                            <option value="<?php echo $v['voucher_id']; ?>" 
+                                                    data-discount-type="<?php echo $v['discount_type']; ?>"
+                                                    data-discount-value="<?php echo $v['discount_value']; ?>"
+                                                    data-shop="<?php echo htmlspecialchars($shop); ?>">
+                                                <?php echo $v['voucher_code']; ?> - <?php echo $discount_text; ?> OFF (<?php echo htmlspecialchars(substr($shop, 0, 15)); ?>)
+                                            </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                        <button type="button" class="btn btn-sm btn-primary" id="apply-voucher-btn" style="margin-top: 5px;">
+                                            Apply
+                                        </button>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <span style="color: #888; font-size: 12px;">No vouchers available</span>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                        
+                        <!-- Voucher Discount Row (hidden by default) -->
+                        <tr id="voucher-discount-row" <?php if(!$applied_voucher): ?>style="display: none;"<?php endif; ?>>
+                            <td colspan="8" class="total-text" style="color: #e53935;">
+                                <i class="fa fa-minus-circle"></i> Voucher Discount
+                                <span id="applied-voucher-name" style="font-size: 11px; color: #666;">
+                                    <?php if($applied_voucher): ?>
+                                        (<?php echo htmlspecialchars($applied_voucher['voucher_name']); ?>)
+                                    <?php endif; ?>
+                                </span>
+                            </td>
+                            <td class="total-amount" style="color: #e53935;">
+                                -<span id="voucher-discount-amount"><?php echo $applied_voucher ? 'P' . number_format($applied_voucher['discount_amount'], 2) : 'P0.00'; ?></span>
+                            </td>
+                        </tr>
+                        
+                        <input type="hidden" name="applied_voucher_id" id="applied_voucher_id" value="<?php echo $applied_voucher ? $applied_voucher['voucher_id'] : ''; ?>">
+                        <input type="hidden" name="voucher_discount" id="voucher_discount_value" value="<?php echo $applied_voucher ? $applied_voucher['discount_amount'] : '0'; ?>">
+                        
                         <tr>
                             <th colspan="8" class="total-text"><?php echo LANG_VALUE_82; ?></th>
                             <th class="total-amount">
                                 <?php
-                                $final_total = $table_total_price+$shipping_cost;
+                                $voucher_discount = $applied_voucher ? floatval($applied_voucher['discount_amount']) : 0;
+                                $final_total = $table_total_price + $shipping_cost - $voucher_discount;
+                                if($final_total < 0) $final_total = 0;
                                 ?>
-                                P<?php echo $final_total; ?>
+                                <span id="final-total-display">P<?php echo number_format($final_total, 2); ?></span>
                             </th>
                         </tr>
                     </table> 
@@ -377,6 +487,8 @@ if(!isset($_SESSION['cart_p_id'])) {
                                     <form action="payment/cod/init.php" method="post" id="cod_form">
                                     	<?php $csrf->echoInputField(); ?>
                                         <input type="hidden" name="amount" value="<?php echo $final_total; ?>">
+                                        <input type="hidden" name="voucher_id" id="cod_voucher_id" value="<?php echo $applied_voucher ? $applied_voucher['voucher_id'] : ''; ?>">
+                                        <input type="hidden" name="voucher_discount" id="cod_voucher_discount" value="<?php echo $applied_voucher ? $applied_voucher['discount_amount'] : '0'; ?>">
                                         <div class="col-md-12 form-group">
                                             <p>Cash on Delivery: pay the courier when your order arrives.</p>
                                         </div>
@@ -401,5 +513,83 @@ if(!isset($_SESSION['cart_p_id'])) {
     </div>
 </div>
 
+
+<!-- Voucher Apply/Remove Script -->
+<script>
+$(document).ready(function() {
+    var subtotal = <?php echo $table_total_price; ?>;
+    var shipping = <?php echo $shipping_cost; ?>;
+    
+    // Apply voucher button
+    $('#apply-voucher-btn').on('click', function() {
+        var voucherId = $('#voucher-select').val();
+        if(!voucherId) {
+            alert('Please select a voucher');
+            return;
+        }
+        
+        var btn = $(this);
+        btn.prop('disabled', true);
+        btn.html('<i class="fa fa-spinner fa-spin"></i> Applying...');
+        
+        $.ajax({
+            url: 'ajax-apply-voucher.php',
+            type: 'POST',
+            dataType: 'json',
+            data: { voucher_id: voucherId },
+            success: function(response) {
+                if(response.success) {
+                    // Update UI
+                    $('#voucher-discount-row').show();
+                    $('#voucher-discount-amount').text('P' + response.discount_amount.toFixed(2));
+                    $('#applied-voucher-name').text('(' + response.voucher.name + ')');
+                    
+                    // Update final total
+                    var newTotal = subtotal + shipping - response.discount_amount;
+                    if(newTotal < 0) newTotal = 0;
+                    $('#final-total-display').text('P' + newTotal.toFixed(2));
+                    
+                    // Update hidden fields
+                    $('#applied_voucher_id').val(voucherId);
+                    $('#voucher_discount_value').val(response.discount_amount);
+                    
+                    // Update payment forms
+                    $('#cod_voucher_id').val(voucherId);
+                    $('#cod_voucher_discount').val(response.discount_amount);
+                    $('input[name="amount"]').val(newTotal);
+                    $('input[name="final_total"]').val(newTotal);
+                    
+                    // Reload page to show applied state
+                    location.reload();
+                } else {
+                    alert(response.error);
+                    btn.prop('disabled', false);
+                    btn.html('Apply');
+                }
+            },
+            error: function() {
+                alert('An error occurred. Please try again.');
+                btn.prop('disabled', false);
+                btn.html('Apply');
+            }
+        });
+    });
+    
+    // Remove voucher button
+    $('#remove-voucher-btn').on('click', function() {
+        $.ajax({
+            url: 'ajax-remove-voucher.php',
+            type: 'POST',
+            dataType: 'json',
+            success: function(response) {
+                location.reload();
+            },
+            error: function() {
+                location.reload();
+            }
+        });
+    });
+});
+</script>
 
 <?php require_once('footer.php'); ?>

@@ -282,6 +282,12 @@ if(!in_array($current_page, $allowed_pages) && isset($_SESSION['seller']['busine
                         </a>
                     </li>
 
+                    <li class="treeview <?php if( ($cur_page == 'vouchers.php') || ($cur_page == 'voucher-add.php') || ($cur_page == 'voucher-edit.php') ) {echo 'active';} ?>">
+                        <a href="vouchers.php">
+                            <i class="fa fa-ticket"></i> <span>Voucher Management</span>
+                        </a>
+                    </li>
+
                     <li class="treeview <?php if( ($cur_page == 'return-refund-cancel.php') || ($cur_page == 'return-refund-cancel-add.php') || ($cur_page == 'return-refund-cancel-edit.php') ) {echo 'active';} ?>">
                         <a href="return-refund-cancel.php">
                             <i class="fa fa-undo"></i> <span>Return/Refund/Cancel</span>

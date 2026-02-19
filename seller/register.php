@@ -89,6 +89,58 @@ if(isset($_POST['form1'])) {
         
         $newSellerId = $pdo->lastInsertId();
         
+        // Create linked customer account for the seller
+        $customerId = null;
+        try {
+            // Check if customer already exists with same email
+            $checkStmt = $pdo->prepare("SELECT cust_id FROM tbl_customer WHERE cust_email = ?");
+            $checkStmt->execute([$seller_email]);
+            $existingCustomer = $checkStmt->fetch(PDO::FETCH_ASSOC);
+            
+            if ($existingCustomer) {
+                // Link to existing customer
+                $customerId = $existingCustomer['cust_id'];
+            } else {
+                // Create new customer account with same credentials
+                $cust_datetime = date('Y-m-d h:i:s');
+                $cust_timestamp = time();
+                
+                $custStmt = $pdo->prepare("
+                    INSERT INTO tbl_customer (
+                        cust_name, cust_cname, cust_email, cust_phone,
+                        cust_country, cust_address, cust_city, cust_state, cust_zip,
+                        cust_b_name, cust_b_cname, cust_b_phone, cust_b_country, cust_b_address, cust_b_city, cust_b_state, cust_b_zip,
+                        cust_s_name, cust_s_cname, cust_s_phone, cust_s_country, cust_s_address, cust_s_city, cust_s_state, cust_s_zip,
+                        cust_password, cust_token, cust_datetime, cust_timestamp, cust_status
+                    ) VALUES (
+                        ?, '', ?, ?,
+                        0, '', '', '', '',
+                        '', '', '', 0, '', '', '', '',
+                        '', '', '', 0, '', '', '', '',
+                        ?, '', ?, ?, 1
+                    )
+                ");
+                $custStmt->execute([
+                    $seller_name,
+                    $seller_email,
+                    $seller_phone,
+                    $seller_password, // Use same hashed password
+                    $cust_datetime,
+                    $cust_timestamp
+                ]);
+                $customerId = $pdo->lastInsertId();
+            }
+            
+            // Link seller to customer
+            if ($customerId) {
+                $linkStmt = $pdo->prepare("UPDATE tbl_seller SET customer_id = ? WHERE seller_id = ?");
+                $linkStmt->execute([$customerId, $newSellerId]);
+            }
+        } catch (Exception $e) {
+            error_log('Customer Account Creation Error: ' . $e->getMessage());
+            // Continue even if customer creation fails - seller account is still created
+        }
+        
         // Notify admin about new seller registration
         try {
             include_once('../admin/inc/NotificationManager.php');

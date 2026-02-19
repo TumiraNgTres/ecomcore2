@@ -7,6 +7,7 @@
 session_start();
 require_once('admin/inc/config.php');
 require_once('admin/inc/MessageManager.php');
+require_once('seller/inc/seller-customer-helper.php');
 
 // Debug mode - show what's happening
 $debug = isset($_GET['debug']);
@@ -32,6 +33,13 @@ if ($debug) {
 if (!$sellerId) {
     if ($debug) echo "<p style='color:red'>No seller ID provided!</p>";
     header('Location: index.php');
+    exit;
+}
+
+// Check if customer is trying to chat with their own shop
+if (isCustomerLinkedToSeller($pdo, $customerId, $sellerId)) {
+    if ($debug) echo "<p style='color:red'>Cannot chat with your own shop!</p>";
+    echo "<script>alert('You cannot chat with your own shop.'); window.history.back();</script>";
     exit;
 }
 

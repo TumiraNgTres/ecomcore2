@@ -7,6 +7,9 @@ $twoFA = new TwoFactorAuth($pdo);
 // Include Core Bridge for cross-core login
 require_once(__DIR__ . '/inc/CoreBridgeConfig.php');
 require_once(__DIR__ . '/inc/CoreBridgeClient.php');
+
+// Include seller-customer helper for auto-login
+require_once(__DIR__ . '/seller/inc/seller-customer-helper.php');
 ?>
 <!-- fetching row banner login -->
 <?php
@@ -138,6 +141,7 @@ if(isset($_POST['form1'])) {
                     error_log("2FA Email failed for customer, allowing direct login: " . $emailResult['message']);
                     session_regenerate_id(true);
                     $_SESSION['customer'] = $row;
+                    loadLinkedSellerSession($pdo, $row); // Also set seller session if linked
                     header("location: " . BASE_URL . "dashboard.php");
                     exit;
                 }
@@ -145,11 +149,14 @@ if(isset($_POST['form1'])) {
                 // 2FA disabled, proceed with normal login
                 session_regenerate_id(true);
                 $_SESSION['customer'] = $row;
+                loadLinkedSellerSession($pdo, $row); // Also set seller session if linked
                 header("location: " . BASE_URL . "dashboard.php");
                 exit;
             }
         } elseif ($login_success && $is_core1_user) {
-            // Core 1 user - redirect to dashboard with notice to complete profile
+            // Core 1 user - try to load linked seller session
+            loadLinkedSellerSession($pdo, $_SESSION['customer']);
+            // Redirect to dashboard with notice to complete profile
             header("location: " . BASE_URL . "dashboard.php");
             exit;
         }

@@ -208,6 +208,12 @@ if(!isset($_SESSION['user'])) {
                         </a>
                     </li>
 
+                    <li class="treeview <?php if( ($cur_page == 'seller-vouchers.php') ) {echo 'active';} ?>">
+                        <a href="seller-vouchers.php">
+                            <i class="fa fa-ticket"></i> <span>Seller Vouchers</span>
+                        </a>
+                    </li>
+
                     <li class="treeview <?php if( ($cur_page == 'messages.php') || ($cur_page == 'chatbot-settings.php') ) {echo 'active';} ?>">
                         <a href="#">
                             <i class="fa fa-comments"></i>

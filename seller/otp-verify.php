@@ -4,6 +4,7 @@ session_start();
 include("inc/config.php");
 include("../admin/inc/CSRF_Protect.php");
 include("../admin/inc/TwoFactorAuth.php");
+include("inc/seller-customer-helper.php");
 
 $csrf = new CSRF_Protect();
 $twoFA = new TwoFactorAuth($pdo);
@@ -31,6 +32,7 @@ if (isset($_POST['verify_otp'])) {
             // OTP verified, complete login
             session_regenerate_id(true);
             $_SESSION['seller'] = $result['userData'];
+            loadLinkedCustomerSession($pdo, $result['userData']); // Also set customer session
             
             // Check if business information is complete
             if(isset($result['userData']['business_info_complete']) && $result['userData']['business_info_complete'] == 0) {
