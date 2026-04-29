@@ -516,79 +516,89 @@ if(!isset($_SESSION['cart_p_id'])) {
 
 <!-- Voucher Apply/Remove Script -->
 <script>
-$(document).ready(function() {
+document.addEventListener('DOMContentLoaded', function() {
     var subtotal = <?php echo $table_total_price; ?>;
     var shipping = <?php echo $shipping_cost; ?>;
-    
+
     // Apply voucher button
-    $('#apply-voucher-btn').on('click', function() {
-        var voucherId = $('#voucher-select').val();
-        if(!voucherId) {
-            alert('Please select a voucher');
-            return;
-        }
-        
-        var btn = $(this);
-        btn.prop('disabled', true);
-        btn.html('<i class="fa fa-spinner fa-spin"></i> Applying...');
-        
-        $.ajax({
-            url: 'ajax-apply-voucher.php',
-            type: 'POST',
-            dataType: 'json',
-            data: { voucher_id: voucherId },
-            success: function(response) {
+    var applyBtn = document.getElementById('apply-voucher-btn');
+    if(applyBtn) {
+        applyBtn.addEventListener('click', function() {
+            var voucherSelect = document.getElementById('voucher-select');
+            var voucherId = voucherSelect ? voucherSelect.value : '';
+            if(!voucherId) {
+                alert('Please select a voucher');
+                return;
+            }
+
+            applyBtn.disabled = true;
+            applyBtn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Applying...';
+
+            var formData = new FormData();
+            formData.append('voucher_id', voucherId);
+
+            fetch('ajax-apply-voucher.php', {
+                method: 'POST',
+                body: formData
+            })
+            .then(function(res) { return res.json(); })
+            .then(function(response) {
                 if(response.success) {
-                    // Update UI
-                    $('#voucher-discount-row').show();
-                    $('#voucher-discount-amount').text('P' + response.discount_amount.toFixed(2));
-                    $('#applied-voucher-name').text('(' + response.voucher.name + ')');
-                    
-                    // Update final total
+                    // Show discount row
+                    var discountRow = document.getElementById('voucher-discount-row');
+                    if(discountRow) discountRow.style.display = '';
+
+                    var discountAmt = document.getElementById('voucher-discount-amount');
+                    if(discountAmt) discountAmt.textContent = 'P' + response.discount_amount.toFixed(2);
+
+                    var voucherName = document.getElementById('applied-voucher-name');
+                    if(voucherName) voucherName.textContent = '(' + response.voucher.name + ')';
+
+                    // Update final total display
                     var newTotal = subtotal + shipping - response.discount_amount;
                     if(newTotal < 0) newTotal = 0;
-                    $('#final-total-display').text('P' + newTotal.toFixed(2));
-                    
+                    var finalDisplay = document.getElementById('final-total-display');
+                    if(finalDisplay) finalDisplay.textContent = 'P' + newTotal.toFixed(2);
+
                     // Update hidden fields
-                    $('#applied_voucher_id').val(voucherId);
-                    $('#voucher_discount_value').val(response.discount_amount);
-                    
-                    // Update payment forms
-                    $('#cod_voucher_id').val(voucherId);
-                    $('#cod_voucher_discount').val(response.discount_amount);
-                    $('input[name="amount"]').val(newTotal);
-                    $('input[name="final_total"]').val(newTotal);
-                    
+                    var appliedVoucherId = document.getElementById('applied_voucher_id');
+                    if(appliedVoucherId) appliedVoucherId.value = voucherId;
+                    var voucherDiscountVal = document.getElementById('voucher_discount_value');
+                    if(voucherDiscountVal) voucherDiscountVal.value = response.discount_amount;
+
+                    // Update payment form amounts
+                    var codVoucherId = document.getElementById('cod_voucher_id');
+                    if(codVoucherId) codVoucherId.value = voucherId;
+                    var codVoucherDiscount = document.getElementById('cod_voucher_discount');
+                    if(codVoucherDiscount) codVoucherDiscount.value = response.discount_amount;
+                    document.querySelectorAll('input[name="amount"]').forEach(function(el) { el.value = newTotal; });
+                    document.querySelectorAll('input[name="final_total"]').forEach(function(el) { el.value = newTotal; });
+
                     // Reload page to show applied state
                     location.reload();
                 } else {
-                    alert(response.error);
-                    btn.prop('disabled', false);
-                    btn.html('Apply');
+                    alert(response.error || 'Failed to apply voucher.');
+                    applyBtn.disabled = false;
+                    applyBtn.innerHTML = 'Apply';
                 }
-            },
-            error: function() {
+            })
+            .catch(function() {
                 alert('An error occurred. Please try again.');
-                btn.prop('disabled', false);
-                btn.html('Apply');
-            }
+                applyBtn.disabled = false;
+                applyBtn.innerHTML = 'Apply';
+            });
         });
-    });
-    
+    }
+
     // Remove voucher button
-    $('#remove-voucher-btn').on('click', function() {
-        $.ajax({
-            url: 'ajax-remove-voucher.php',
-            type: 'POST',
-            dataType: 'json',
-            success: function(response) {
-                location.reload();
-            },
-            error: function() {
-                location.reload();
-            }
+    var removeBtn = document.getElementById('remove-voucher-btn');
+    if(removeBtn) {
+        removeBtn.addEventListener('click', function() {
+            fetch('ajax-remove-voucher.php', { method: 'POST' })
+            .then(function() { location.reload(); })
+            .catch(function() { location.reload(); });
         });
-    });
+    }
 });
 </script>
 

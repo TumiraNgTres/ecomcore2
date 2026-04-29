@@ -412,10 +412,10 @@ if($success_message1 != '') {
 						<div class="col-md-7">
 							<div class="p-title"><h2><?php echo $p_name; ?></h2></div>
 							<div class="p-review">
-								<div class="rating">
+								<div class="rating" style="display:inline-flex; align-items:center; gap:6px;">
                                     <?php
                                     if($avg_rating == 0) {
-                                        echo '';
+                                        echo '<span style="color:#999; font-size:13px;">No ratings yet</span>';
                                     }
                                     elseif($avg_rating == 1.5) {
                                         echo '
@@ -463,7 +463,12 @@ if($success_message1 != '') {
                                             <?php endif; ?>
                                             <?php
                                         }
-                                    }                                    
+                                    }
+                                    if($tot_rating > 0) {
+                                        echo '<span style="color:#555; font-size:13px; margin-left:4px;">'
+                                            . number_format($avg_rating, 1)
+                                            . ' (' . $tot_rating . ' ' . ($tot_rating == 1 ? 'rating' : 'ratings') . ')</span>';
+                                    }
                                     ?>
                                 </div>
 							</div>
@@ -527,12 +532,47 @@ if($success_message1 != '') {
                                         P<?php echo $p_current_price; ?>
                                 </span>
                             </div>
+                            <?php
+                            // Get fulfillment center stock from tbl_seller_inventory (summed across all FCs)
+                            $fc_stock = null;
+                            try {
+                                require_once('seller/inc/inventory-helpers.php');
+                                $inv_stmt = $pdo->prepare("
+                                    SELECT SUM(quantity - reserved_quantity) as available_stock,
+                                           SUM(quantity) as total_stock
+                                    FROM tbl_seller_inventory
+                                    WHERE product_id = ? AND seller_id = ? AND location_type = '" . LOCATION_FULFILLMENT_CENTER . "'
+                                ");
+                                $inv_stmt->execute([$_REQUEST['id'], $seller_id]);
+                                $fc_stock = $inv_stmt->fetch(PDO::FETCH_ASSOC);
+                                // Treat a row with NULL sums (no FC records) as no FC stock
+                                if ($fc_stock && $fc_stock['available_stock'] === null) {
+                                    $fc_stock = null;
+                                }
+                            } catch (Exception $e) {
+                                $fc_stock = null;
+                            }
+                            ?>
+                            <?php $avail = $fc_stock ? max(0, (int)$fc_stock['available_stock']) : 0; ?>
+                            <div class="p-stock" style="margin: 10px 0 8px 0;">
+                                <span style="font-size:13px; color:#555;">
+                                    <strong>Stock Available:</strong>
+                                    <?php if($avail <= 0): ?>
+                                        <span style="color:#c0392b; font-weight:600;">Out of Stock</span>
+                                    <?php elseif($avail <= 10): ?>
+                                        <span style="color:#e67e22; font-weight:600;"><?php echo $avail; ?> left</span>
+                                        <span style="font-size:11px; color:#e67e22;"> (Low Stock)</span>
+                                    <?php else: ?>
+                                        <span style="color:#27ae60; font-weight:600;"><?php echo number_format($avail); ?> available</span>
+                                    <?php endif; ?>
+                                </span>
+                            </div>
                             <input type="hidden" name="p_current_price" value="<?php echo $p_current_price; ?>">
                             <input type="hidden" name="p_name" value="<?php echo $p_name; ?>">
                             <input type="hidden" name="p_featured_photo" value="<?php echo $p_featured_photo; ?>">
 							<div class="p-quantity">
                                 <?php echo LANG_VALUE_55; ?> <br>
-								<input type="number" class="input-text qty" step="1" min="1" max="" name="p_qty" value="1" title="Qty" size="4" pattern="[0-9]*" inputmode="numeric">
+								<input type="number" class="input-text qty" step="1" min="1" max="<?php echo $avail; ?>" name="p_qty" value="1" title="Qty" size="4" pattern="[0-9]*" inputmode="numeric">
 							</div>
 							<div class="btn-cart btn-cart1">
                                 <input type="submit" value="<?php echo LANG_VALUE_154; ?>" name="form_add_to_cart">
@@ -1247,52 +1287,55 @@ document.addEventListener('DOMContentLoaded', function() {
 
 <!-- Voucher Claim Script -->
 <script>
-$(document).ready(function() {
-    $('.btn-claim-voucher').on('click', function() {
-        var btn = $(this);
-        var voucherId = btn.data('voucher-id');
-        var originalHtml = btn.html();
-        
-        // Show loading
-        btn.prop('disabled', true);
-        btn.html('<i class="fa fa-spinner fa-spin"></i>');
-        
-        $.ajax({
-            url: 'ajax-claim-voucher.php',
-            type: 'POST',
-            dataType: 'json',
-            data: { voucher_id: voucherId },
-            success: function(response) {
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.btn-claim-voucher').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var voucherId = btn.getAttribute('data-voucher-id');
+            var originalHtml = btn.innerHTML;
+
+            // Show loading
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
+
+            var formData = new FormData();
+            formData.append('voucher_id', voucherId);
+
+            fetch('ajax-claim-voucher.php', {
+                method: 'POST',
+                body: formData
+            })
+            .then(function(res) { return res.json(); })
+            .then(function(response) {
                 if(response.success) {
-                    // Change button to claimed state
-                    btn.removeClass('btn-claim-voucher');
-                    btn.css('background', '#4caf50');
-                    btn.html('<i class="fa fa-check"></i> Claimed');
-                    btn.prop('disabled', true);
-                    
-                    // Show success message
+                    btn.classList.remove('btn-claim-voucher');
+                    btn.style.background = '#4caf50';
+                    btn.innerHTML = '<i class="fa fa-check"></i> Claimed';
+                    btn.disabled = true;
                     alert(response.message);
                 } else {
                     if(response.require_login) {
                         if(confirm('Please login to claim vouchers. Go to login page?')) {
                             window.location.href = 'login.php';
+                        } else {
+                            btn.disabled = false;
+                            btn.innerHTML = originalHtml;
                         }
                     } else if(response.already_claimed) {
-                        btn.css('background', '#4caf50');
-                        btn.html('<i class="fa fa-check"></i> Claimed');
-                        btn.prop('disabled', true);
+                        btn.style.background = '#4caf50';
+                        btn.innerHTML = '<i class="fa fa-check"></i> Claimed';
+                        btn.disabled = true;
                     } else {
-                        alert(response.error);
-                        btn.prop('disabled', false);
-                        btn.html(originalHtml);
+                        alert(response.error || 'An error occurred.');
+                        btn.disabled = false;
+                        btn.innerHTML = originalHtml;
                     }
                 }
-            },
-            error: function() {
+            })
+            .catch(function() {
                 alert('An error occurred. Please try again.');
-                btn.prop('disabled', false);
-                btn.html(originalHtml);
-            }
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+            });
         });
     });
 });

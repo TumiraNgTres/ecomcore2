@@ -9,7 +9,7 @@ $seller_id = $_SESSION['seller']['seller_id'];
 $center_id = isset($_GET['center_id']) ? (int)$_GET['center_id'] : 0;
 
 $error_message = '';
-$success_message = '';
+$restock_success = isset($_GET['restock_success']) && $_GET['restock_success'] == 1;
 
 // Get filter
 $location_filter = isset($_GET['location']) ? $_GET['location'] : 'all';
@@ -98,10 +98,13 @@ $inventory_list = $statement->fetchAll(PDO::FETCH_ASSOC);
 $fulfillment_centers = getFulfillmentCenters($pdo);
 ?>
 
-<?php
-outputSafeAlert($error_message, 'error');
-outputSafeAlert($success_message, 'success');
-?>
+<?php outputSafeAlert($error_message, 'error'); ?>
+<?php if ($restock_success): ?>
+<div class="alert alert-success alert-dismissible">
+    <button type="button" class="close" data-dismiss="alert" aria-hidden="true">&times;</button>
+    <i class="icon fa fa-check-circle"></i> <strong>Stock Updated!</strong> The warehouse inventory has been restocked successfully.
+</div>
+<?php endif; ?>
 
 <section class="content-header">
 	<div class="content-header-left">
@@ -227,6 +230,7 @@ outputSafeAlert($success_message, 'success');
 								<th>Min Level</th>
 								<th>Reorder Point</th>
 								<th>Status</th>
+								<th>Action</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -248,6 +252,14 @@ outputSafeAlert($success_message, 'success');
 										<?php else: ?>
 											<span class="label label-info">Low Stock</span>
 										<?php endif; ?>
+									</td>
+									<td>
+										<a href="reorder-stock.php?product_id=<?php echo $product['product_id']; ?>" class="btn btn-<?php echo $product['quantity'] <= 0 ? 'danger' : 'warning'; ?> btn-xs">
+											<i class="fa fa-plus-circle"></i> Restock
+										</a>
+										<a href="inventory-shipment-add.php" class="btn btn-primary btn-xs" style="margin-top:3px;">
+											<i class="fa fa-truck"></i> Ship to FC
+										</a>
 									</td>
 								</tr>
 							<?php endforeach; ?>
@@ -286,6 +298,7 @@ outputSafeAlert($success_message, 'success');
 									<th>Min Level</th>
 									<th>Reorder Point</th>
 									<th>Status</th>
+									<th>Action</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -316,6 +329,17 @@ outputSafeAlert($success_message, 'success');
 												<span class="label label-info">Reorder Soon</span>
 											<?php else: ?>
 												<span class="label label-success">In Stock</span>
+											<?php endif; ?>
+										</td>
+										<td>
+											<?php if($item['location_type'] == LOCATION_SELLER_WAREHOUSE): ?>
+												<a href="reorder-stock.php?product_id=<?php echo $item['product_id']; ?>" class="btn btn-<?php echo $item['quantity'] <= $item['min_stock_level'] ? 'warning' : 'default'; ?> btn-xs">
+													<i class="fa fa-plus-circle"></i> Restock
+												</a>
+											<?php else: ?>
+												<a href="inventory-shipment-add.php" class="btn btn-primary btn-xs">
+													<i class="fa fa-truck"></i> New Shipment
+												</a>
 											<?php endif; ?>
 										</td>
 									</tr>

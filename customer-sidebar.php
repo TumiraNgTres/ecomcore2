@@ -5,6 +5,7 @@
         <a href="customer-billing-shipping-update.php"><button class="btn btn-danger"><?php echo LANG_VALUE_88; ?></button></a>
         <a href="customer-password-update.php"><button class="btn btn-danger"><?php echo LANG_VALUE_99; ?></button></a>
         <a href="customer-order.php"><button class="btn btn-danger"><?php echo LANG_VALUE_24; ?></button></a>
+        <a href="my-vouchers.php"><button class="btn btn-danger"><i class="fa fa-ticket"></i> My Vouchers</button></a>
         <a href="logout.php"><button class="btn btn-danger"><?php echo LANG_VALUE_14; ?></button></a>
     </ul>
 </div>

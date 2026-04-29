@@ -51,6 +51,19 @@ $statement = $pdo->prepare("SELECT p.*, o.product_name, o.quantity, o.unit_price
                             LIMIT 5");
 $statement->execute(array($_SESSION['customer']['cust_id']));
 $recentOrders = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+// Get active claimed vouchers count
+$now_dt = date('Y-m-d H:i:s');
+$v_stmt = $pdo->prepare("SELECT COUNT(*) as active_vouchers
+                          FROM tbl_customer_vouchers cv
+                          JOIN tbl_vouchers v ON cv.voucher_id = v.voucher_id
+                          WHERE cv.cust_id = ?
+                          AND v.is_active = 1
+                          AND v.end_date >= ?
+                          AND cv.times_used < v.usage_limit_per_customer
+                          AND (v.usage_limit IS NULL OR v.used_count < v.usage_limit)");
+$v_stmt->execute([$_SESSION['customer']['cust_id'], $now_dt]);
+$voucherStats = $v_stmt->fetch(PDO::FETCH_ASSOC);
 ?>
 
 <style>
@@ -118,6 +131,7 @@ $recentOrders = $statement->fetchAll(PDO::FETCH_ASSOC);
 
 .stats-row {
     display: flex;
+    flex-wrap: wrap;
     gap: 15px;
     margin-bottom: 30px;
 }
@@ -160,6 +174,11 @@ $recentOrders = $statement->fetchAll(PDO::FETCH_ASSOC);
 
 .stat-icon.pending {
     background: linear-gradient(135deg, #f093fb, #f5576c);
+    color: #fff;
+}
+
+.stat-icon.vouchers {
+    background: linear-gradient(135deg, #f7971e, #ffd200);
     color: #fff;
 }
 
@@ -394,6 +413,15 @@ $recentOrders = $statement->fetchAll(PDO::FETCH_ASSOC);
                         <div class="stat-value"><?php echo (int)$pendingOrders['pending_orders']; ?></div>
                         <div class="stat-label">Active Orders</div>
                     </div>
+                    <a href="my-vouchers.php" style="text-decoration:none;">
+                    <div class="stat-card" style="cursor:pointer;">
+                        <div class="stat-icon vouchers">
+                            <i class="fa fa-ticket"></i>
+                        </div>
+                        <div class="stat-value"><?php echo (int)$voucherStats['active_vouchers']; ?></div>
+                        <div class="stat-label">My Vouchers</div>
+                    </div>
+                    </a>
                 </div>
                 
                 <div class="row">
@@ -472,6 +500,10 @@ $recentOrders = $statement->fetchAll(PDO::FETCH_ASSOC);
                                 <a href="<?php echo BASE_URL; ?>" class="action-btn">
                                     <i class="fa fa-home"></i>
                                     <span>Shop Now</span>
+                                </a>
+                                <a href="my-vouchers.php" class="action-btn">
+                                    <i class="fa fa-ticket"></i>
+                                    <span>My Vouchers</span>
                                 </a>
                                 <a href="logout.php" class="action-btn">
                                     <i class="fa fa-sign-out"></i>

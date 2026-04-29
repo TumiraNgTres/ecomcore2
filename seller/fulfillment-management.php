@@ -233,6 +233,60 @@ $status_counts = $stmt->fetch(PDO::FETCH_ASSOC);
 .awb-input-group select {
     width: 180px;
 }
+
+/* Filter bar */
+.fulfillment-filter-bar {
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin-bottom: 18px;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+.fulfillment-filter-bar label {
+    font-size: 12px;
+    color: #666;
+    margin: 0 0 3px 0;
+    display: block;
+}
+.fulfillment-filter-bar .filter-group {
+    display: flex;
+    flex-direction: column;
+    min-width: 160px;
+}
+.fulfillment-filter-bar .filter-group.search-group {
+    flex: 1;
+    min-width: 220px;
+}
+.fulfillment-filter-bar .filter-group .input-with-icon {
+    position: relative;
+}
+.fulfillment-filter-bar .filter-group .input-with-icon i {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #aaa;
+}
+.fulfillment-filter-bar .filter-group .input-with-icon input {
+    padding-left: 30px;
+}
+.filter-no-results {
+    display: none;
+    text-align: center;
+    padding: 30px;
+    color: #999;
+}
+.filter-result-count {
+    font-size: 12px;
+    color: #888;
+    margin-left: auto;
+    align-self: flex-end;
+    padding-bottom: 4px;
+}
 </style>
 
 <section class="content-header">
@@ -305,9 +359,49 @@ $status_counts = $stmt->fetch(PDO::FETCH_ASSOC);
     <div class="box box-primary">
         <div class="box-header with-border">
             <h3 class="box-title"><i class="fa fa-clock-o"></i> Orders Pending Fulfillment</h3>
-            <span class="badge bg-yellow"><?php echo count($pending_orders); ?> orders</span>
+            <span class="badge bg-yellow" id="pending-order-count"><?php echo count($pending_orders); ?> orders</span>
         </div>
         <div class="box-body">
+
+        <?php if(!empty($pending_orders)): ?>
+        <!-- Filter Bar -->
+        <div class="fulfillment-filter-bar">
+            <div class="filter-group search-group">
+                <label><i class="fa fa-search"></i> Search</label>
+                <div class="input-with-icon">
+                    <i class="fa fa-search"></i>
+                    <input type="text" id="filter-search" class="form-control input-sm" placeholder="Order ID or customer name...">
+                </div>
+            </div>
+            <div class="filter-group">
+                <label>Status</label>
+                <select id="filter-status" class="form-control input-sm">
+                    <option value="">All Statuses</option>
+                    <option value="pending">Pending</option>
+                    <option value="processing">Processing</option>
+                    <option value="packed">Packed</option>
+                </select>
+            </div>
+            <div class="filter-group">
+                <label>Deadline</label>
+                <select id="filter-deadline" class="form-control input-sm">
+                    <option value="">All</option>
+                    <option value="overdue">Overdue</option>
+                    <option value="today">Ship Today</option>
+                    <option value="urgent">1 Day Left</option>
+                    <option value="safe">2+ Days Left</option>
+                </select>
+            </div>
+            <button type="button" id="filter-reset" class="btn btn-default btn-sm" style="align-self:flex-end;">
+                <i class="fa fa-times"></i> Reset
+            </button>
+            <span class="filter-result-count" id="filter-result-count"></span>
+        </div>
+        <div id="filter-no-results" class="filter-no-results">
+            <i class="fa fa-search fa-2x"></i>
+            <p style="margin-top:10px;">No orders match the selected filters.</p>
+        </div>
+        <?php endif; ?>
             <?php if(empty($pending_orders)): ?>
                 <div class="alert alert-info text-center">
                     <h4><i class="fa fa-check-circle"></i> All Caught Up!</h4>
@@ -324,7 +418,10 @@ $status_counts = $stmt->fetch(PDO::FETCH_ASSOC);
                         $deadline_class = 'deadline-warning';
                     }
                 ?>
-                <div class="order-card" id="order-<?php echo $order['id']; ?>">
+                <div class="order-card" id="order-<?php echo $order['id']; ?>"
+                     data-status="<?php echo $status; ?>"
+                     data-days-left="<?php echo (int)$days_left; ?>"
+                     data-search="<?php echo strtolower(htmlspecialchars($order['payment_id'] . ' ' . $order['customer_name'])); ?>">
                     <div class="order-card-header">
                         <div>
                             <strong>Order #<?php echo htmlspecialchars($order['payment_id']); ?></strong>
@@ -569,6 +666,66 @@ function initializeFulfillmentActions() {
         });
         
         console.log('Fulfillment actions initialized.');
+
+        // ── Filter Logic ─────────────────────────────────────────────
+        var $cards = $('.order-card');
+        var totalOrders = $cards.length;
+
+        function applyFilters() {
+            var search   = ($('#filter-search').val() || '').toLowerCase().trim();
+            var status   = $('#filter-status').val();
+            var deadline = $('#filter-deadline').val();
+            var visible  = 0;
+
+            $cards.each(function() {
+                var $card     = $(this);
+                var cardSearch = $card.data('search') || '';
+                var cardStatus = $card.data('status') || '';
+                var daysLeft   = parseInt($card.data('days-left'), 10);
+
+                var matchSearch = !search || cardSearch.indexOf(search) !== -1;
+                var matchStatus = !status || cardStatus === status;
+                var matchDeadline = true;
+                if (deadline === 'overdue') {
+                    matchDeadline = daysLeft < 0;
+                } else if (deadline === 'today') {
+                    matchDeadline = daysLeft === 0;
+                } else if (deadline === 'urgent') {
+                    matchDeadline = daysLeft === 1;
+                } else if (deadline === 'safe') {
+                    matchDeadline = daysLeft >= 2;
+                }
+
+                if (matchSearch && matchStatus && matchDeadline) {
+                    $card.show();
+                    visible++;
+                } else {
+                    $card.hide();
+                }
+            });
+
+            var isFiltered = search || status || deadline;
+            if (visible === 0 && totalOrders > 0) {
+                $('#filter-no-results').show();
+            } else {
+                $('#filter-no-results').hide();
+            }
+
+            if (isFiltered) {
+                $('#filter-result-count').text('Showing ' + visible + ' of ' + totalOrders + ' orders');
+            } else {
+                $('#filter-result-count').text('');
+            }
+        }
+
+        $('#filter-search').on('input', applyFilters);
+        $('#filter-status, #filter-deadline').on('change', applyFilters);
+        $('#filter-reset').on('click', function() {
+            $('#filter-search').val('');
+            $('#filter-status').val('');
+            $('#filter-deadline').val('');
+            applyFilters();
+        });
     });
 }
 

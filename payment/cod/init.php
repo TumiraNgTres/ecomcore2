@@ -140,16 +140,6 @@ if( !isset($_REQUEST['msg']) ) {
         $arr_cart_p_current_price[$i] = $value;
     }
 
-    $i=0;
-    $statement = $pdo->prepare("SELECT * FROM tbl_product");
-    $statement->execute();
-    $result = $statement->fetchAll(PDO::FETCH_ASSOC);                            
-    foreach ($result as $row) {
-        $i++;
-        $arr_p_id[$i] = $row['p_id'];
-        $arr_p_qty[$i] = $row['p_qty'];
-    }
-
     for($i=1;$i<=count($arr_cart_p_name);$i++) {
         $statement = $pdo->prepare("INSERT INTO tbl_order (
                         product_id,
@@ -171,19 +161,13 @@ if( !isset($_REQUEST['msg']) ) {
                         $payment_id
                     ));
 
-        // Update the stock
-            for($j=1;$j<=count($arr_p_id);$j++)
-            {
-                if($arr_p_id[$j] == $arr_cart_p_id[$i]) 
-                {
-                    $current_qty = $arr_p_qty[$j];
-                    break;
-                }
-            }
-            $final_quantity = $current_qty - $arr_cart_p_qty[$i];
-            $statement = $pdo->prepare("UPDATE tbl_product SET p_qty=? WHERE p_id=?");
-            $statement->execute(array($final_quantity,$arr_cart_p_id[$i]));
-            
+        // Deduct fulfillment center stock in tbl_seller_inventory
+        try {
+            $inv_stmt = $pdo->prepare("UPDATE tbl_seller_inventory SET quantity = GREATEST(0, quantity - ?), updated_at = NOW() WHERE product_id = ? AND location_type = 'fulfillment_center'");
+            $inv_stmt->execute([$arr_cart_p_qty[$i], $arr_cart_p_id[$i]]);
+        } catch(PDOException $e) {
+            error_log('Inventory update error (COD): ' . $e->getMessage());
+        }
     }
     
     // Send notifications for new orders

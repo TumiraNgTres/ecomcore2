@@ -17,20 +17,20 @@ header("Permissions-Policy: geolocation=(), camera=(), microphone=()");
 $dbhost = 'localhost';
 
 // Database Name
-// $dbname = 'ecommerceweb';
-$dbname = 'core2_ecommerce';
+$dbname = 'ecommerceweb';
+// $dbname = 'core2_ecommerce';
 
 // Database Username
-// $dbuser = 'root';
-$dbuser = 'core2_corelum1';
+$dbuser = 'root';
+// $dbuser = 'core2_corelum1';
 
 // Database Password
-// $dbpass = '';
-$dbpass = '@@sB!cj4rBGoAghI';
+$dbpass = '';
+// $dbpass = '@@sB!cj4rBGoAghI';
 
 // Defining base url
-define("BASE_URL", "https://core2.lumino-ph.com/");
-// Or your actual domain: "http://localhost/ecomcore2/"
+define("BASE_URL", "http://localhost/ecomcore2/");
+// Or your actual domain: "https://core2.lumino-ph.com/"
 
 // Getting Admin url
 define("ADMIN_URL", BASE_URL . "admin" . "/");

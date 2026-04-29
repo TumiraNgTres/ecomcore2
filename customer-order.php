@@ -661,15 +661,7 @@ if(isset($_SESSION['order_flash_error'])) {
                                                                     Color: <?php echo $item['color'] ? htmlspecialchars($item['color']) : 'N/A'; ?>
                                                                 </p>
                                                                 <p>Qty: <?php echo $item['quantity']; ?> x P<?php echo number_format($item['unit_price'], 2); ?></p>
-                                                                <?php if($current_tab === 'completed' || $order['delivery_status'] === 'Delivered'): ?>
-                                                                    <?php if(!$hasProductReview): ?>
-                                                                        <a href="customer-product-review.php?order_id=<?php echo $item['id']; ?>&product_id=<?php echo $item['product_id']; ?>" class="btn btn-warning btn-xs" style="margin-top: 5px;">
-                                                                            <i class="fa fa-star"></i> Rate Product
-                                                                        </a>
-                                                                    <?php else: ?>
-                                                                        <span class="btn btn-default btn-xs disabled" style="margin-top: 5px;"><i class="fa fa-check"></i> Reviewed</span>
-                                                                    <?php endif; ?>
-                                                                <?php endif; ?>
+
                                                             </div>
                                                         </div>
                                                     <?php endforeach; ?>
@@ -682,19 +674,19 @@ if(isset($_SESSION['order_flash_error'])) {
                                                             <input type="hidden" name="seller_id" value="<?php echo $group['seller_key']; ?>">
                                                             <button type="submit" class="btn btn-primary btn-sm">Buy Again</button>
                                                         </form>
-                                                        <?php 
-                                                        // Check if already reviewed this seller for this order
-                                                        $reviewCheck = $pdo->prepare("SELECT review_id FROM tbl_seller_reviews WHERE seller_id = ? AND cust_id = ? AND order_id = ?");
-                                                        $reviewCheck->execute([$group['seller_id'], $_SESSION['customer']['cust_id'], $group['items'][0]['id'] ?? 0]);
-                                                        $hasReviewed = $reviewCheck->fetch();
+                                                        <?php foreach($group['items'] as $actionItem):
+                                                            $actionProductReviewCheck = $pdo->prepare("SELECT rt_id FROM tbl_rating WHERE p_id = ? AND cust_id = ? AND order_id = ?");
+                                                            $actionProductReviewCheck->execute([$actionItem['product_id'], $_SESSION['customer']['cust_id'], $actionItem['id']]);
+                                                            $actionHasProductReview = $actionProductReviewCheck->fetch();
                                                         ?>
-                                                        <?php if($group['seller_id'] && !$hasReviewed): ?>
-                                                            <a href="customer-seller-review.php?order_id=<?php echo $group['items'][0]['id'] ?? 0; ?>&seller_id=<?php echo $group['seller_id']; ?>" class="btn btn-warning btn-sm">
-                                                                <i class="fa fa-star"></i> Rate Seller
-                                                            </a>
-                                                        <?php elseif($hasReviewed): ?>
-                                                            <span class="btn btn-default btn-sm disabled"><i class="fa fa-check"></i> Reviewed</span>
-                                                        <?php endif; ?>
+                                                            <?php if(!$actionHasProductReview): ?>
+                                                                <a href="customer-product-review.php?order_id=<?php echo $actionItem['id']; ?>&product_id=<?php echo $actionItem['product_id']; ?>" class="btn btn-warning btn-sm">
+                                                                    <i class="fa fa-star"></i> Rate Product
+                                                                </a>
+                                                            <?php else: ?>
+                                                                <span class="btn btn-default btn-sm disabled"><i class="fa fa-check"></i> Reviewed</span>
+                                                            <?php endif; ?>
+                                                        <?php endforeach; ?>
                                                         <a href="start-conversation.php?seller_id=<?php echo $group['seller_id']; ?>&order_id=<?php echo $paymentId; ?>" class="btn btn-default btn-sm"><i class="fa fa-comments"></i> Chat with Shop</a>
                                                         <a href="customer-invoice.php?payment_id=<?php echo $paymentId; ?>" class="btn btn-info btn-sm" target="_blank"><i class="fa fa-file-text-o"></i> E-Invoice</a>
                                                         <?php if($allowReturn && !$hasReturnRequest): ?>

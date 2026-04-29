@@ -75,9 +75,13 @@ if (strcmp($res, "VERIFIED") == 0 || strcasecmp($res, "VERIFIED") == 0) {
         $order_items = $statement->fetchAll(PDO::FETCH_ASSOC);
         
         foreach ($order_items as $item) {
-            // Update product stock
-            $statement = $pdo->prepare("UPDATE tbl_product SET p_qty = p_qty - ? WHERE p_id = ?");
-            $statement->execute(array($item['quantity'], $item['product_id']));
+            // Deduct fulfillment center stock in tbl_seller_inventory
+            try {
+                $inv_stmt = $pdo->prepare("UPDATE tbl_seller_inventory SET quantity = GREATEST(0, quantity - ?), updated_at = NOW() WHERE product_id = ? AND location_type = 'fulfillment_center'");
+                $inv_stmt->execute([$item['quantity'], $item['product_id']]);
+            } catch(PDOException $e) {
+                error_log('Inventory update error (PayPal): ' . $e->getMessage());
+            }
         }
     }
 

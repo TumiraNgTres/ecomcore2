@@ -921,52 +921,55 @@ document.addEventListener('DOMContentLoaded', function() {
 
 <!-- Voucher Claim Script -->
 <script>
-$(document).ready(function() {
-    $('.btn-claim-voucher').on('click', function() {
-        var btn = $(this);
-        var voucherId = btn.data('voucher-id');
-        var originalHtml = btn.html();
-        
-        // Show loading
-        btn.prop('disabled', true);
-        btn.html('<i class="fa fa-spinner fa-spin"></i>');
-        
-        $.ajax({
-            url: 'ajax-claim-voucher.php',
-            type: 'POST',
-            dataType: 'json',
-            data: { voucher_id: voucherId },
-            success: function(response) {
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.btn-claim-voucher').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var voucherId = btn.getAttribute('data-voucher-id');
+            var originalHtml = btn.innerHTML;
+
+            // Show loading
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i>';
+
+            var formData = new FormData();
+            formData.append('voucher_id', voucherId);
+
+            fetch('ajax-claim-voucher.php', {
+                method: 'POST',
+                body: formData
+            })
+            .then(function(res) { return res.json(); })
+            .then(function(response) {
                 if(response.success) {
-                    // Change button to claimed state
-                    btn.removeClass('btn-claim-voucher');
-                    btn.css('background', '#4caf50');
-                    btn.html('<i class="fa fa-check"></i> Claimed');
-                    btn.prop('disabled', true);
-                    
-                    // Show success message
+                    btn.classList.remove('btn-claim-voucher');
+                    btn.style.background = '#4caf50';
+                    btn.innerHTML = '<i class="fa fa-check"></i> Claimed';
+                    btn.disabled = true;
                     alert(response.message);
                 } else {
                     if(response.require_login) {
                         if(confirm('Please login to claim vouchers. Go to login page?')) {
                             window.location.href = 'login.php';
+                        } else {
+                            btn.disabled = false;
+                            btn.innerHTML = originalHtml;
                         }
                     } else if(response.already_claimed) {
-                        btn.css('background', '#4caf50');
-                        btn.html('<i class="fa fa-check"></i> Claimed');
-                        btn.prop('disabled', true);
+                        btn.style.background = '#4caf50';
+                        btn.innerHTML = '<i class="fa fa-check"></i> Claimed';
+                        btn.disabled = true;
                     } else {
-                        alert(response.error);
-                        btn.prop('disabled', false);
-                        btn.html(originalHtml);
+                        alert(response.error || 'An error occurred.');
+                        btn.disabled = false;
+                        btn.innerHTML = originalHtml;
                     }
                 }
-            },
-            error: function() {
+            })
+            .catch(function() {
                 alert('An error occurred. Please try again.');
-                btn.prop('disabled', false);
-                btn.html(originalHtml);
-            }
+                btn.disabled = false;
+                btn.innerHTML = originalHtml;
+            });
         });
     });
 });
